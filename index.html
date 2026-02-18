@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SkyCrash</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Space+Grotesk:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="bg-vanta" aria-hidden="true"></div>
+    <div id="bg-particles" aria-hidden="true"></div>
+    <div class="bg-noise" aria-hidden="true"></div>
+    <div class="bg-vignette" aria-hidden="true"></div>
+    <section id="login-portal" class="login-portal" aria-live="polite">
+      <form id="login-form" class="login-card glass">
+        <p class="label">User Login</p>
+        <h2 id="login-title">Welcome Back</h2>
+        <p id="login-copy" class="login-copy">Sign in to continue.</p>
+        <input id="login-phone" type="tel" placeholder="Phone Number" autocomplete="tel" inputmode="numeric" />
+        <input id="login-password" type="password" placeholder="Password" autocomplete="current-password" />
+        <input
+          id="login-confirm-password"
+          type="password"
+          placeholder="Confirm Password"
+          autocomplete="new-password"
+        />
+        <input
+          id="login-referral-code"
+          class="login-create-only"
+          type="text"
+          maxlength="16"
+          placeholder="Referral code (optional)"
+          autocomplete="off"
+        />
+        <button id="login-btn" type="submit" class="btn primary">Login</button>
+        <button id="auth-mode-toggle" type="button" class="btn ghost auth-mode-toggle">Create account</button>
+        <button id="continue-guest-btn" type="button" class="btn ghost">Continue as Guest</button>
+        <p id="login-status" class="substatus">Enter phone number and password to start.</p>
+      </form>
+    </section>
+    <section id="withdraw-modal" class="withdraw-modal" aria-live="polite" aria-hidden="true">
+      <div class="withdraw-modal-card glass">
+        <div id="withdraw-modal-spinner" class="withdraw-modal-spinner" aria-hidden="true"></div>
+        <h3 id="withdraw-modal-title">Processing Withdrawal</h3>
+        <p id="withdraw-modal-message" class="withdraw-modal-message">Please wait...</p>
+        <button id="withdraw-modal-close" class="btn primary" type="button">OK</button>
+      </div>
+    </section>
+    <section id="cashout-popup" class="cashout-popup" aria-live="polite" aria-hidden="true">
+      <div class="cashout-popup-card glass">
+        <p class="label">Cashout Success</p>
+        <h3 id="cashout-popup-amount">KES 0.00</h3>
+        <p id="cashout-popup-meta" class="cashout-popup-meta">You won.</p>
+      </div>
+    </section>
+    <div class="ticker-strip">
+      <div id="multiplier-ticker" class="ticker-track"></div>
+    </div>
+    <div class="app-shell">
+      <button
+        id="accounts-toggle"
+        class="accounts-toggle btn ghost"
+        type="button"
+        aria-controls="accounts-panel"
+        aria-expanded="false"
+        aria-label="Open account panel"
+      >
+        <span class="accounts-toggle-icon" aria-hidden="true"></span>
+        <span class="accounts-toggle-text">Account</span>
+      </button>
+      <button id="music-toggle" class="music-toggle btn ghost" type="button" aria-pressed="false">Music: On</button>
+      <aside id="accounts-panel" class="accounts-panel glass">
+        <div class="accounts-head">
+          <p class="label">Account</p>
+          <button id="logout-btn" class="btn ghost logout-btn" type="button">Logout</button>
+        </div>
+        <p class="tiny">Phone: <strong id="account-user">-</strong></p>
+        <button id="open-login-btn" class="btn ghost" type="button">Login / Signup</button>
+        <p class="tiny">Balance: <strong id="account-balance">KES 0.00</strong></p>
+        <div class="row account-withdraw-row">
+          <input id="account-withdraw-amount" type="number" min="50" step="1" value="100" />
+          <input id="account-withdraw-phone" type="tel" placeholder="M-Pesa Number" />
+          <button id="account-withdraw-btn" class="btn ghost">Withdraw</button>
+        </div>
+        <p id="account-withdraw-status" class="substatus">Withdraw from here to M-Pesa.</p>
+        <p class="label accounts-activity-label">Activity</p>
+        <div class="accounts-filters" role="tablist" aria-label="Activity filters">
+          <button id="activity-filter-all" class="btn ghost active" type="button" data-activity-filter="all">All</button>
+          <button id="activity-filter-deposit" class="btn ghost" type="button" data-activity-filter="deposit">Deposits</button>
+          <button id="activity-filter-withdraw" class="btn ghost" type="button" data-activity-filter="withdraw">Withdrawals</button>
+        </div>
+        <div id="account-activity-list" class="account-activity"></div>
+        <div class="growth-panel">
+          <p class="label">Growth Hub</p>
+          <p class="tiny">Points: <strong id="growth-points">0</strong> · Streak: <strong id="growth-streak">0</strong> day(s)</p>
+          <p class="tiny">Your Code: <strong id="growth-referral-code">-</strong></p>
+          <p class="tiny">Referrals: <strong id="growth-referrals">0</strong></p>
+          <div class="row growth-inline">
+            <input id="growth-apply-code" type="text" maxlength="16" placeholder="Enter referral code" />
+            <button id="growth-apply-btn" class="btn ghost" type="button">Apply Code</button>
+          </div>
+          <div class="row growth-inline">
+            <button id="growth-claim-btn" class="btn primary" type="button">Claim Daily Reward</button>
+          </div>
+          <p id="growth-status" class="substatus">Login to activate growth rewards.</p>
+          <p class="label accounts-activity-label">Missions</p>
+          <ul class="growth-missions">
+            <li id="growth-mission-claim">Daily claim: pending</li>
+            <li id="growth-mission-bet">First bet today: pending</li>
+            <li id="growth-mission-deposit">First deposit today: pending</li>
+          </ul>
+          <p class="label accounts-activity-label">Top Players</p>
+          <div id="growth-board" class="growth-board"></div>
+        </div>
+      </aside>
+      <button id="accounts-overlay" class="accounts-overlay" type="button" aria-label="Close account panel"></button>
+      <header class="top-bar glass">
+        <div>
+          <p class="eyebrow">Crash Game</p>
+          <h1><img src="assets/icons/paper-airplane.svg" alt="" />SkyCrash</h1>
+        </div>
+        <div class="meta">
+          <span id="round">Round #1</span>
+          <span id="status-pill" class="pill waiting">Waiting</span>
+          <span id="wait-timer" class="pill timer">Starts in 8.0s</span>
+        </div>
+      </header>
+
+      <main class="layout">
+        <section class="arena">
+          <section class="game-panel glass">
+            <canvas id="flight-canvas" width="1200" height="700" aria-label="Flight graph"></canvas>
+            <div class="panel-anim" aria-hidden="true"></div>
+            <div class="scanline" aria-hidden="true"></div>
+            <p id="risk-pause-banner" class="risk-pause-banner" hidden>Betting paused for safety.</p>
+            <div id="center-wait" class="center-wait">Starts in 8.0s</div>
+            <div id="multiplier" class="multiplier">1.00x</div>
+            <p id="message" class="message">Place bets before round starts.</p>
+            <div class="viewer-pill">
+              <span class="avatars" aria-hidden="true">
+                <span class="avatar a1"></span>
+                <span class="avatar a2"></span>
+                <span class="avatar a3"></span>
+              </span>
+              <strong id="round-count">0</strong>
+            </div>
+            <div class="history-row">
+              <span id="history-text">Recent: none</span>
+            </div>
+          </section>
+
+          <section class="info-grid">
+            <section class="info-card glass">
+              <div id="mode-switch" class="mode-switch" role="tablist" aria-label="Wallet mode">
+                <button id="mode-demo-btn" class="btn ghost active" type="button" data-mode="demo">Demo</button>
+                <button id="mode-real-btn" class="btn ghost" type="button" data-mode="real">Real</button>
+              </div>
+              <p class="label">Balance</p>
+              <p id="balance" class="balance hero-balance">KES 100,000.00</p>
+              <button
+                id="mobile-balance-toggle"
+                class="mobile-balance-toggle"
+                type="button"
+                aria-expanded="false"
+                aria-label="Open deposit and withdrawal actions"
+              >
+                Top Up +
+              </button>
+              <div class="row deposit-row">
+                <input id="deposit-amount" type="number" min="50" step="1" value="50" />
+                <button id="deposit-btn" class="btn ghost">Deposit</button>
+              </div>
+              <p id="deposit-status" class="substatus">Minimum deposit is KES 50.</p>
+              <div class="row withdraw-row">
+                <input id="withdraw-amount" type="number" min="50" step="1" value="100" />
+                <input id="withdraw-phone" type="tel" placeholder="M-Pesa Number" />
+                <button id="withdraw-btn" class="btn ghost">Withdraw to M-Pesa</button>
+              </div>
+              <p id="withdraw-status" class="substatus">Minimum withdrawal is KES 50.</p>
+            </section>
+            <section class="info-card glass">
+              <div class="players-head">
+                <p class="label">Players</p>
+                <span class="live-badge"><span class="dot" aria-hidden="true"></span>Live</span>
+              </div>
+              <p id="players-live-text" class="tiny live-note">Live sync: just now</p>
+              <p class="tiny">Online: <strong id="online-count">0</strong></p>
+              <p class="tiny">In round: <strong id="round-count-shadow">0</strong></p>
+              <p class="tiny">Pool: <strong id="pool-total">KES 0.00</strong></p>
+              <p class="tiny">Payouts: <strong id="payout-total">KES 0.00</strong></p>
+              <div id="player-feed" class="feed"></div>
+            </section>
+            <section class="info-card glass">
+              <div class="players-head">
+                <p class="label">Trust Snapshot</p>
+                <span class="live-badge"><span class="dot" aria-hidden="true"></span>Public</span>
+              </div>
+              <p class="tiny">Users: <strong id="trust-users">0</strong></p>
+              <p class="tiny">Rounds: <strong id="trust-rounds">0</strong></p>
+              <p class="tiny">Payout ratio: <strong id="trust-payout">0.00%</strong></p>
+              <p id="trust-updated" class="tiny">Updated: -</p>
+              <p class="substatus">Transparent live platform metrics.</p>
+            </section>
+          </section>
+
+          <section id="bets-row" class="bets-row">
+            <section class="glass card bet-card" data-slot="0">
+            <p class="label">Bet A</p>
+            <div class="row">
+              <input id="bet-amount-0" type="number" min="1" max="20000" step="1" value="20" />
+              <button class="btn ghost" data-set="10" data-slot="0">10</button>
+              <button class="btn ghost" data-set="20" data-slot="0">20</button>
+              <button class="btn ghost" data-set="50" data-slot="0">50</button>
+              <button class="btn ghost" data-set="100" data-slot="0">100</button>
+              <button class="btn ghost" data-set="200" data-slot="0">200</button>
+            </div>
+            <div class="row toggles-row">
+              <label><input id="auto-bet-0" type="checkbox" /> Auto Bet</label>
+              <label><input id="auto-enabled-0" type="checkbox" /> Auto Cashout</label>
+            </div>
+            <div class="row auto-row">
+              <label for="auto-at-0">Cashout @</label>
+              <input id="auto-at-0" type="number" min="1.01" step="0.01" value="2.00" />
+            </div>
+            <div class="row actions">
+              <button id="bet-btn-0" class="btn primary">Place Bet A</button>
+            </div>
+            <p id="bet-status-0" class="substatus">Idle</p>
+            </section>
+
+            <section class="glass card bet-card" data-slot="1">
+            <p class="label">Bet B</p>
+            <div class="row">
+              <input id="bet-amount-1" type="number" min="1" max="20000" step="1" value="20" />
+              <button class="btn ghost" data-set="10" data-slot="1">10</button>
+              <button class="btn ghost" data-set="20" data-slot="1">20</button>
+              <button class="btn ghost" data-set="50" data-slot="1">50</button>
+              <button class="btn ghost" data-set="100" data-slot="1">100</button>
+              <button class="btn ghost" data-set="200" data-slot="1">200</button>
+            </div>
+            <div class="row toggles-row">
+              <label><input id="auto-bet-1" type="checkbox" /> Auto Bet</label>
+              <label><input id="auto-enabled-1" type="checkbox" /> Auto Cashout</label>
+            </div>
+            <div class="row auto-row">
+              <label for="auto-at-1">Cashout @</label>
+              <input id="auto-at-1" type="number" min="1.01" step="0.01" value="2.00" />
+            </div>
+            <div class="row actions">
+              <button id="bet-btn-1" class="btn primary">Place Bet B</button>
+            </div>
+            <p id="bet-status-1" class="substatus">Idle</p>
+            </section>
+          </section>
+        </section>
+
+        <aside class="side-panel sr-only">
+          <section class="glass card">
+            <p class="label icon-label"><img src="assets/icons/shield-check.svg" alt="" />Fairness</p>
+            <div class="row house-edge">
+              <span>House edge %</span>
+              <input id="house-edge" type="number" min="0" max="20" step="0.1" value="1.0" />
+            </div>
+            <p class="tiny">Applied: <code id="house-edge-label">1.0%</code></p>
+            <p class="tiny">Server hash: <code id="server-hash">-</code></p>
+            <p class="tiny">Client seed: <code id="client-seed">-</code></p>
+            <p class="tiny">Prev reveal: <code id="prev-reveal">-</code></p>
+            <button id="verify-btn" class="btn ghost verify">Verify Previous Round</button>
+            <p id="verify-result" class="substatus">No verification yet.</p>
+          </section>
+
+          <section class="glass card">
+            <p class="label">Live Players</p>
+            <p class="tiny">Online simulated feed only.</p>
+          </section>
+
+          <section class="glass card">
+            <p class="label">Last Crashes</p>
+            <div id="crash-list" class="chips"></div>
+          </section>
+        </aside>
+      </main>
+      <button id="mobile-bets-toggle" class="mobile-bets-toggle" type="button" aria-controls="bets-row" aria-expanded="false">
+        Bets
+      </button>
+      <button id="mobile-bets-overlay" class="mobile-bets-overlay" type="button" aria-label="Close bets panel"></button>
+      <button id="mobile-balance-overlay" class="mobile-balance-overlay" type="button" aria-label="Close balance panel"></button>
+    </div>
+
+    <script src="vendor/three.min.js"></script>
+    <script src="vendor/vanta.net.min.js"></script>
+    <script src="vendor/gsap.min.js"></script>
+    <script src="vendor/tsparticles.bundle.min.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

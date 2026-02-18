@@ -1,0 +1,17 @@
+# Replace DOMAIN with your chosen domain/subdomain, e.g. aviator-game.duckdns.org
+DOMAIN {
+  encode zstd gzip
+
+  @admin_host host admin.DOMAIN
+  handle @admin_host {
+    @allowed_ip remote_ip 154.159.252.178
+    handle @allowed_ip {
+      reverse_proxy 127.0.0.1:8081
+    }
+    respond "Forbidden" 403
+  }
+
+  handle {
+    reverse_proxy 127.0.0.1:8080
+  }
+}
