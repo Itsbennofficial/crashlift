@@ -26,6 +26,8 @@ const MAX_CRASH_HISTORY_ITEMS = 200;
 const CRASH_HISTORY_PREVIEW_COUNT = 30;
 const CRASH_HISTORY_MODAL_PAGE_SIZE = 40;
 const APP_UPDATE_CHECK_MS = 120000;
+const VISUAL_CURVE_WINDOW_SEC = 18;
+const VISUAL_CURVE_Y_MAX_MULT = 10;
 
 const isNativeAppRuntime = (() => {
   try {
@@ -4604,21 +4606,19 @@ function drawStrategyGraphPanel(w, h) {
   ctx.stroke();
 
   const elapsed = Math.max(0, Number(state.elapsed) || 0);
-  const runMaxSec = Math.max(0.4, Math.log(Math.max(state.crashAt, 1.01)) / GROWTH_RATE);
-  const progress = state.status === "waiting" ? 0 : clamp(elapsed / runMaxSec, 0, 1);
-  const mult = Math.max(1, Number(state.multiplier) || 1);
-  const multNorm = clamp((mult - 1) / Math.max(0.01, state.crashAt - 1), 0, 1);
-
-  const samples = 80;
-  const points = [];
-  for (let i = 0; i <= samples; i += 1) {
-    const t = i / samples;
-    if (t > progress) break;
-    const x = padL + t * plotW;
-    const yCurve = Math.pow(t, 2.15) * (0.82 + multNorm * 0.18);
-    const y = h - padB - yCurve * plotH;
-    points.push({ x, y });
-  }
+  const windowSec = Math.max(6, Number(VISUAL_CURVE_WINDOW_SEC) || 18);
+  const yCap = Math.max(2, Number(VISUAL_CURVE_Y_MAX_MULT) || 10);
+  const runPoints = Array.isArray(state.points) ? state.points : [];
+  const startSec = Math.max(0, elapsed - windowSec);
+  const visible = runPoints.filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y) && p.x >= startSec);
+  const points = visible.map((p) => {
+    const xNorm = clamp((p.x - startSec) / windowSec, 0, 1);
+    const yNorm = clamp(Math.log(Math.max(1, p.y)) / Math.log(yCap), 0, 1);
+    return {
+      x: padL + xNorm * plotW,
+      y: h - padB - yNorm * plotH,
+    };
+  });
   if (!points.length) points.push({ x: padL, y: h - padB });
 
   const area = new Path2D();
