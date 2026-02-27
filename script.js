@@ -1,18 +1,30 @@
-const STORAGE_KEY = "skyscrash_gamble_v1";
-const AUTH_STORAGE_KEY = "skyscrash_login_v1";
-const AUTH_USERS_STORAGE_KEY = "skyscrash_users_v1";
+const STORAGE_KEY = "crashlift_gamble_v1";
+const AUTH_STORAGE_KEY = "crashlift_login_v1";
+const AUTH_USERS_STORAGE_KEY = "crashlift_users_v1";
 const AUDIO_UNLOCK_EVENTS = ["pointerdown", "keydown", "touchstart"];
 const GROWTH_RATE = 0.085;
 const TAKEOFF_X_RATE = 0.33;
 const PLANE_SPRITE_SCALE = 0.64;
+const VISUAL_SPEED_BOOST_MAX = 0.52;
 const MIN_DEPOSIT_KES = 50;
 const MIN_WITHDRAW_KES = 50;
-const WITHDRAW_TAX_RATE = 0.05;
+const WITHDRAW_TAX_RATE = 0.07;
 const MAX_BET_PER_SLOT = 20000;
 const CASHOUT_ENABLED = true;
-const MIN_ONLINE_PLAYERS = 700;
-const MAX_ONLINE_PLAYERS = 836;
-const TRUST_SYNC_MS = 15000;
+const MIN_ONLINE_PLAYERS = 180;
+const MAX_ONLINE_PLAYERS = 461;
+const PULSE_ONLINE_MIN = 8;
+const PULSE_ONLINE_SOFT_MAX = 25;
+const PULSE_ONLINE_REAL_OVERRIDE = 26;
+const ROUND_SYNC_RUNNING_MS = 320;
+const ROUND_SYNC_WAITING_MS = 900;
+const ROUND_SYNC_RUNNING_LOW_POWER_MS = 520;
+const ROUND_SYNC_WAITING_LOW_POWER_MS = 1400;
+const GROWTH_PROFILE_SYNC_MS = 20000;
+const UI_UPDATE_INTERVAL_MS = 90;
+const MAX_CRASH_HISTORY_ITEMS = 200;
+const CRASH_HISTORY_PREVIEW_COUNT = 8;
+const CRASH_HISTORY_MODAL_PAGE_SIZE = 40;
 
 const state = {
   round: 1,
@@ -26,6 +38,9 @@ const state = {
   lastTs: 0,
   multiplier: 1,
   crashAt: 1,
+  capTarget: null,
+  capLockedRoundId: null,
+  capNonce: null,
   crashStartedAt: 0,
   crashDurationMs: 2200,
   planeAngle: 0,
@@ -38,16 +53,28 @@ const state = {
   tickerValues: [],
   points: [],
   history: [],
+  crashHistoryVisibleCount: CRASH_HISTORY_MODAL_PAGE_SIZE,
   accountActivity: [],
   accountActivityFilter: "all",
   gameMode: "demo",
   demoBalance: 100000,
   realBalance: 0,
+  bonusBalance: 0,
+  bonusRolloverRemaining: 0,
   balance: 100000,
   currentUser: "Guest",
   musicMuted: false,
+  notifications: [],
+  notificationsUnread: 0,
   lastBalanceRendered: null,
   depositProcessing: false,
+  accountRestriction: {
+    active: false,
+    code: "",
+    message: "",
+    account: null,
+  },
+  supportRequests: [],
   counterDisplay: {
     online: 0,
     inRound: 0,
@@ -75,11 +102,23 @@ const state = {
     lastOnlineUpdateAt: 0,
     poolTotal: 0,
     payoutLive: 0,
+    settledCashPlayers: 0,
+    settledLossPlayers: 0,
     queue: [],
   },
+  sharedPulse: {
+    online: 0,
+    inRound: 0,
+    pool: 0,
+    payout: 0,
+    cashRatio: 0,
+    cashedOut: 0,
+    lastCrash: 0,
+    exitGroups: [],
+    roundId: 0,
+    status: "waiting",
+  },
   growth: null,
-  trust: null,
-  trustServerTime: 0,
   bets: [
     {
       amount: 20,
@@ -129,10 +168,15 @@ const ui = {
   loginPortal: document.getElementById("login-portal"),
   loginForm: document.getElementById("login-form"),
   loginTitle: document.getElementById("login-title"),
+  loginModeTitle: document.getElementById("login-mode-title"),
   loginCopy: document.getElementById("login-copy"),
   loginPhone: document.getElementById("login-phone"),
+  loginPasswordWrap: document.getElementById("login-password-wrap"),
   loginPassword: document.getElementById("login-password"),
+  loginPasswordToggle: document.getElementById("login-password-toggle"),
+  loginConfirmPasswordWrap: document.getElementById("login-confirm-password-wrap"),
   loginConfirmPassword: document.getElementById("login-confirm-password"),
+  loginConfirmPasswordToggle: document.getElementById("login-confirm-password-toggle"),
   loginReferralCode: document.getElementById("login-referral-code"),
   loginBtn: document.getElementById("login-btn"),
   authModeToggle: document.getElementById("auth-mode-toggle"),
@@ -141,16 +185,27 @@ const ui = {
   withdrawModal: document.getElementById("withdraw-modal"),
   withdrawModalTitle: document.getElementById("withdraw-modal-title"),
   withdrawModalMessage: document.getElementById("withdraw-modal-message"),
+  withdrawModalActions: document.getElementById("withdraw-modal-actions"),
+  withdrawModalCancel: document.getElementById("withdraw-modal-cancel"),
+  withdrawModalConfirm: document.getElementById("withdraw-modal-confirm"),
   withdrawModalClose: document.getElementById("withdraw-modal-close"),
   logoutBtn: document.getElementById("logout-btn"),
   accountsToggle: document.getElementById("accounts-toggle"),
   accountsPanel: document.getElementById("accounts-panel"),
   accountsOverlay: document.getElementById("accounts-overlay"),
+  notificationsToggle: document.getElementById("notifications-toggle"),
+  notificationsPanel: document.getElementById("notifications-panel"),
+  notificationsOverlay: document.getElementById("notifications-overlay"),
+  notificationsRefreshBtn: document.getElementById("notifications-refresh-btn"),
+  notificationsRefreshLabel: document.getElementById("notifications-refresh-label"),
+  notificationsList: document.getElementById("notifications-list"),
+  notificationsUnread: document.getElementById("notifications-unread"),
+  accountsBonusDot: document.getElementById("accounts-bonus-dot"),
   accountUser: document.getElementById("account-user"),
   openLoginBtn: document.getElementById("open-login-btn"),
   accountBalance: document.getElementById("account-balance"),
+  accountBonusBalance: document.getElementById("account-bonus-balance"),
   accountWithdrawAmount: document.getElementById("account-withdraw-amount"),
-  accountWithdrawPhone: document.getElementById("account-withdraw-phone"),
   accountWithdrawBtn: document.getElementById("account-withdraw-btn"),
   accountWithdrawStatus: document.getElementById("account-withdraw-status"),
   accountActivityFilters: Array.from(document.querySelectorAll("[data-activity-filter]")),
@@ -158,10 +213,25 @@ const ui = {
   growthPoints: document.getElementById("growth-points"),
   growthStreak: document.getElementById("growth-streak"),
   growthReferralCode: document.getElementById("growth-referral-code"),
+  growthReferralLink: document.getElementById("growth-referral-link"),
   growthReferrals: document.getElementById("growth-referrals"),
+  growthCopyCodeBtn: document.getElementById("growth-copy-code-btn"),
+  growthCopyLinkBtn: document.getElementById("growth-copy-link-btn"),
+  growthShareBtn: document.getElementById("growth-share-btn"),
+  growthShareWhatsappBtn: document.getElementById("growth-share-whatsapp-btn"),
+  growthShareTelegramBtn: document.getElementById("growth-share-telegram-btn"),
+  growthShareXBtn: document.getElementById("growth-share-x-btn"),
   growthApplyCode: document.getElementById("growth-apply-code"),
   growthApplyBtn: document.getElementById("growth-apply-btn"),
   growthClaimBtn: document.getElementById("growth-claim-btn"),
+  growthRedeemPoints: document.getElementById("growth-redeem-points"),
+  growthRedeemBtn: document.getElementById("growth-redeem-btn"),
+  growthRedeemHint: document.getElementById("growth-redeem-hint"),
+  growthBonusPending: document.getElementById("growth-bonus-pending"),
+  growthBonusRollover: document.getElementById("growth-bonus-rollover"),
+  growthBonusClaimBtn: document.getElementById("growth-bonus-claim-btn"),
+  growthBonusStatus: document.getElementById("growth-bonus-status"),
+  growthBonusHistory: document.getElementById("growth-bonus-history"),
   growthStatus: document.getElementById("growth-status"),
   growthMissionClaim: document.getElementById("growth-mission-claim"),
   growthMissionBet: document.getElementById("growth-mission-bet"),
@@ -175,13 +245,18 @@ const ui = {
   centerWait: document.getElementById("center-wait"),
   multiplier: document.getElementById("multiplier"),
   message: document.getElementById("message"),
+  strategyTarget: document.getElementById("strategy-target"),
+  strategyAdjustment: document.getElementById("strategy-adjustment"),
   riskPauseBanner: document.getElementById("risk-pause-banner"),
+  accountRestrictionBanner: document.getElementById("account-restriction-banner"),
+  accountRestrictionMessage: document.getElementById("account-restriction-message"),
+  accountRestrictionMeta: document.getElementById("account-restriction-meta"),
+  accountRestrictionReportBtn: document.getElementById("account-restriction-report-btn"),
   ticker: document.getElementById("multiplier-ticker"),
   depositAmount: document.getElementById("deposit-amount"),
   depositBtn: document.getElementById("deposit-btn"),
   depositStatus: document.getElementById("deposit-status"),
   withdrawAmount: document.getElementById("withdraw-amount"),
-  withdrawPhone: document.getElementById("withdraw-phone"),
   withdrawBtn: document.getElementById("withdraw-btn"),
   withdrawStatus: document.getElementById("withdraw-status"),
   historyText: document.getElementById("history-text"),
@@ -199,20 +274,40 @@ const ui = {
   roundCountShadow: document.getElementById("round-count-shadow"),
   poolTotal: document.getElementById("pool-total"),
   payoutTotal: document.getElementById("payout-total"),
+  cashoutRatio: document.getElementById("cashout-ratio"),
   playerFeed: document.getElementById("player-feed"),
+  feedbackType: document.getElementById("feedback-type"),
+  feedbackContact: document.getElementById("feedback-contact"),
+  feedbackMessage: document.getElementById("feedback-message"),
+  feedbackSendBtn: document.getElementById("feedback-send-btn"),
+  feedbackStatus: document.getElementById("feedback-status"),
+  feedbackRefreshBtn: document.getElementById("feedback-refresh-btn"),
+  feedbackRequests: document.getElementById("feedback-requests"),
   crashList: document.getElementById("crash-list"),
-  mobileBetsToggle: document.getElementById("mobile-bets-toggle"),
-  mobileBetsOverlay: document.getElementById("mobile-bets-overlay"),
   mobileBalanceToggle: document.getElementById("mobile-balance-toggle"),
+  mobileWithdrawToggle: document.getElementById("mobile-withdraw-toggle"),
   mobileBalanceOverlay: document.getElementById("mobile-balance-overlay"),
   musicToggle: document.getElementById("music-toggle"),
+  musicToggleLabel: document.getElementById("music-toggle-label"),
   cashoutPopup: document.getElementById("cashout-popup"),
   cashoutPopupAmount: document.getElementById("cashout-popup-amount"),
   cashoutPopupMeta: document.getElementById("cashout-popup-meta"),
-  trustUsers: document.getElementById("trust-users"),
-  trustRounds: document.getElementById("trust-rounds"),
-  trustPayout: document.getElementById("trust-payout"),
-  trustUpdated: document.getElementById("trust-updated"),
+  referralClaimModal: document.getElementById("referral-claim-modal"),
+  referralClaimKicker: document.getElementById("referral-claim-kicker"),
+  referralClaimTitle: document.getElementById("referral-claim-title"),
+  referralClaimMessage: document.getElementById("referral-claim-message"),
+  referralClaimCount: document.getElementById("referral-claim-count"),
+  referralClaimAmount: document.getElementById("referral-claim-amount"),
+  referralClaimRollover: document.getElementById("referral-claim-rollover"),
+  referralClaimCancel: document.getElementById("referral-claim-cancel"),
+  referralClaimConfirm: document.getElementById("referral-claim-confirm"),
+  crashHistoryModal: document.getElementById("crash-history-modal"),
+  crashHistoryList: document.getElementById("crash-history-list"),
+  crashHistorySummary: document.getElementById("crash-history-summary"),
+  crashHistoryCloseBtn: document.getElementById("crash-history-close-btn"),
+  crashHistoryLoadMoreBtn: document.getElementById("crash-history-load-more-btn"),
+  crashHistoryLatestBtn: document.getElementById("crash-history-latest-btn"),
+  openCrashHistoryBtn: document.getElementById("open-crash-history-btn"),
   slots: [0, 1].map((slot) => ({
     amountInput: document.getElementById(`bet-amount-${slot}`),
     autoBet: document.getElementById(`auto-bet-${slot}`),
@@ -231,10 +326,32 @@ let introPlayed = false;
 let gameStarted = false;
 let authMode = "login";
 let withdrawModalTimer = null;
+let withdrawConfirmResolver = null;
 let cashoutPopupTimer = null;
 let riskSyncTimer = null;
-let trustSyncTimer = null;
 let roundSyncBusy = false;
+let growthProfileSyncBusy = false;
+let nextGrowthProfileSyncAt = 0;
+let lastUiUpdateAt = 0;
+let lastPulseFeedSignature = "";
+let pulseFeedFreezeOnWaiting = false;
+let pulseFeedFrozenRoundId = 0;
+const pulseRoundLocks = new Map();
+const prefersReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const prefersReducedData = !!(navigator.connection && navigator.connection.saveData);
+const effectiveNetwork = String(navigator.connection?.effectiveType || "").toLowerCase();
+const slowNetwork = effectiveNetwork === "slow-2g" || effectiveNetwork === "2g";
+const lowPowerDevice = (() => {
+  const mem = Number(navigator.deviceMemory || 0);
+  const cores = Number(navigator.hardwareConcurrency || 0);
+  return prefersReducedData
+    || (Number.isFinite(mem) && mem > 0 && mem <= 4)
+    || (Number.isFinite(cores) && cores > 0 && cores <= 4);
+})();
+const lowPowerProfile = prefersReducedMotion || lowPowerDevice;
+const richVisualsEnabled = !lowPowerProfile && !slowNetwork && !isMobileViewport();
+document.body.classList.toggle("low-power-mode", lowPowerProfile);
+document.body.classList.toggle("lite-visual-mode", !richVisualsEnabled);
 const audio = {
   unlocked: false,
   pendingUnlockBind: false,
@@ -242,6 +359,7 @@ const audio = {
   rhythm: null,
   sfx: {},
 };
+const vendorScriptLoads = new Map();
 
 function clamp(v, min, max) {
   return Math.min(max, Math.max(min, v));
@@ -252,6 +370,17 @@ function normalizeAngle(angle) {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a < -Math.PI) a += Math.PI * 2;
   return a;
+}
+
+function lockDisplayedCapForRound(roundId, capValue) {
+  const rid = Number(roundId);
+  const cap = Number(capValue);
+  if (!Number.isInteger(rid) || rid <= 0) return;
+  if (!Number.isFinite(cap) || cap < 1) return;
+  if (state.capLockedRoundId !== rid || !Number.isFinite(Number(state.capTarget)) || Number(state.capTarget) < 1) {
+    state.capLockedRoundId = rid;
+    state.capTarget = cap;
+  }
 }
 
 function fmtMoney(v) {
@@ -268,38 +397,231 @@ function fmtWhole(v) {
   return Math.round(n).toLocaleString("en-KE");
 }
 
-async function apiJson(path, options = {}) {
-  const response = await fetch(path, {
-    method: options.method || "GET",
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    credentials: "same-origin",
+function round2(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Number(n.toFixed(2));
+}
+
+function loadScriptOnce(src) {
+  const url = String(src || "");
+  if (!url) return Promise.resolve(false);
+  if (vendorScriptLoads.has(url)) return vendorScriptLoads.get(url);
+  const task = new Promise((resolve) => {
+    const tag = document.createElement("script");
+    tag.src = url;
+    tag.async = true;
+    tag.defer = true;
+    tag.onload = () => resolve(true);
+    tag.onerror = () => resolve(false);
+    document.head.appendChild(tag);
   });
+  vendorScriptLoads.set(url, task);
+  return task;
+}
 
-  let data = null;
+async function preloadRichVisualLibraries() {
+  if (!richVisualsEnabled) return;
+  await Promise.all([
+    loadScriptOnce("vendor/three.min.js"),
+    loadScriptOnce("vendor/vanta.net.min.js"),
+    loadScriptOnce("vendor/tsparticles.bundle.min.js"),
+    loadScriptOnce("vendor/gsap.min.js"),
+  ]);
+}
+
+function getReferralCodeFromUrl() {
   try {
-    data = await response.json();
+    const url = new URL(window.location.href);
+    const raw = String(url.searchParams.get("ref") || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    return raw.length >= 6 ? raw : "";
   } catch {
-    data = null;
+    return "";
   }
+}
 
-  if (!response.ok) {
-    const message = data && typeof data.error === "string" ? data.error : `HTTP ${response.status}`;
-    const err = new Error(message);
-    err.status = response.status;
-    err.payload = data;
-    throw err;
+function buildReferralLink(code) {
+  const clean = String(code || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!clean || clean.length < 6) return "";
+  const base = `${window.location.origin}${window.location.pathname}`;
+  return `${base}?ref=${encodeURIComponent(clean)}`;
+}
+
+function referralShareText(code, link) {
+  const safeCode = String(code || "").trim().toUpperCase();
+  const safeLink = String(link || "").trim();
+  if (!safeCode || !safeLink) return "";
+  return `Join CrashLift with my referral code ${safeCode} and start playing: ${safeLink}`;
+}
+
+async function writeClipboardText(text) {
+  const value = String(text || "");
+  if (!value) return false;
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      // Continue to fallback below.
+    }
   }
-  return data;
+  try {
+    const input = document.createElement("textarea");
+    input.value = value;
+    input.setAttribute("readonly", "readonly");
+    input.style.position = "fixed";
+    input.style.opacity = "0";
+    document.body.appendChild(input);
+    input.select();
+    const copied = document.execCommand("copy");
+    document.body.removeChild(input);
+    return !!copied;
+  } catch {
+    return false;
+  }
+}
+
+function getReferralSharePayload() {
+  const code = String(state?.growth?.referralCode || "").trim().toUpperCase();
+  const link = buildReferralLink(code);
+  const text = referralShareText(code, link);
+  if (!code || !link || !text) return null;
+  return { code, link, text };
+}
+
+function openShareWindow(url) {
+  if (!url) return;
+  window.open(url, "_blank", "noopener,noreferrer,width=720,height=640");
+}
+
+async function handleCopyReferralCode() {
+  const payload = getReferralSharePayload();
+  if (!payload) {
+    setGrowthStatus("Referral code not ready yet.", "#ffb3b3");
+    return;
+  }
+  const ok = await writeClipboardText(payload.code);
+  setGrowthStatus(ok ? "Referral code copied." : "Could not copy code. Copy manually.", ok ? "#8df4ba" : "#ffb3b3");
+}
+
+async function handleCopyReferralLink() {
+  const payload = getReferralSharePayload();
+  if (!payload) {
+    setGrowthStatus("Referral link not ready yet.", "#ffb3b3");
+    return;
+  }
+  const ok = await writeClipboardText(payload.link);
+  setGrowthStatus(ok ? "Referral link copied." : "Could not copy link. Copy manually.", ok ? "#8df4ba" : "#ffb3b3");
+}
+
+async function handleShareReferralNative() {
+  const payload = getReferralSharePayload();
+  if (!payload) {
+    setGrowthStatus("Referral link not ready yet.", "#ffb3b3");
+    return;
+  }
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: "CrashLift Referral",
+        text: payload.text,
+        url: payload.link,
+      });
+      setGrowthStatus("Referral link shared.", "#8df4ba");
+      return;
+    } catch {
+      // Fall back to clipboard when share sheet is dismissed/unavailable.
+    }
+  }
+  const ok = await writeClipboardText(payload.link);
+  setGrowthStatus(ok ? "Share not available. Link copied instead." : "Share not available. Copy link manually.", ok ? "#8df4ba" : "#ffb3b3");
+}
+
+function handleShareReferralPlatform(platform) {
+  const payload = getReferralSharePayload();
+  if (!payload) {
+    setGrowthStatus("Referral link not ready yet.", "#ffb3b3");
+    return;
+  }
+  const encodedText = encodeURIComponent(payload.text);
+  const encodedLink = encodeURIComponent(payload.link);
+  if (platform === "whatsapp") {
+    openShareWindow(`https://wa.me/?text=${encodedText}`);
+    return;
+  }
+  if (platform === "telegram") {
+    openShareWindow(`https://t.me/share/url?url=${encodedLink}&text=${encodeURIComponent(`Use my CrashLift referral code ${payload.code}`)}`);
+    return;
+  }
+  if (platform === "x") {
+    openShareWindow(`https://x.com/intent/post?text=${encodedText}`);
+  }
+}
+
+async function apiJson(path, options = {}) {
+  const method = String(options.method || "GET").toUpperCase();
+  const retries = Math.max(0, Number(options.retries ?? (method === "GET" ? 1 : 0)) || 0);
+  const retryDelayMs = Math.max(80, Number(options.retryDelayMs) || 180);
+  const retryStatuses = new Set(
+    Array.isArray(options.retryOnStatuses) && options.retryOnStatuses.length
+      ? options.retryOnStatuses.map((v) => Number(v))
+      : [429, 502, 503, 504]
+  );
+
+  let lastErr = null;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      const response = await fetch(path, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          ...(options.headers || {}),
+        },
+        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        credentials: "same-origin",
+      });
+
+      let data = null;
+      try {
+        data = await response.json();
+      } catch {
+        data = null;
+      }
+
+      if (!response.ok) {
+        const retriable = retryStatuses.has(Number(response.status));
+        if (retriable && attempt < retries) {
+          await new Promise((resolve) => setTimeout(resolve, retryDelayMs * (attempt + 1)));
+          continue;
+        }
+        const message = data && typeof data.error === "string" ? data.error : `HTTP ${response.status}`;
+        const err = new Error(message);
+        err.status = response.status;
+        err.payload = data;
+        maybeCaptureAccountRestriction(err);
+        throw err;
+      }
+      return data;
+    } catch (err) {
+      lastErr = err;
+      if (attempt >= retries) break;
+      const status = Number(err?.status || 0);
+      const retriable = !status || retryStatuses.has(status);
+      if (!retriable) throw err;
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs * (attempt + 1)));
+    }
+  }
+  throw lastErr || new Error("Request failed");
 }
 
 function applyMusicUi() {
   if (!ui.musicToggle) return;
   const isOn = !state.musicMuted;
-  ui.musicToggle.textContent = `Music: ${isOn ? "On" : "Off"}`;
+  if (ui.musicToggleLabel) {
+    ui.musicToggleLabel.textContent = `Sound ${isOn ? "On" : "Off"}`;
+  } else {
+    ui.musicToggle.textContent = `Music: ${isOn ? "On" : "Off"}`;
+  }
   ui.musicToggle.setAttribute("aria-pressed", String(!isOn));
 }
 
@@ -411,6 +733,87 @@ function isAuthenticated() {
   return document.body.classList.contains("authenticated");
 }
 
+function isAccountRestricted() {
+  return !!state.accountRestriction?.active;
+}
+
+function isBannedRestrictionPayload(payload) {
+  const code = String(payload?.code || "").trim().toUpperCase();
+  const accountState = String(payload?.account?.state || "").trim().toLowerCase();
+  return code === "ACCOUNT_TEMP_BAN"
+    || code === "ACCOUNT_PERM_BAN"
+    || accountState === "temp_ban"
+    || accountState === "perm_ban";
+}
+
+function isBannedAccountRestriction() {
+  if (!isAccountRestricted()) return false;
+  return isBannedRestrictionPayload(state.accountRestriction);
+}
+
+function maybeCaptureAccountRestriction(err) {
+  const payload = err?.payload;
+  if (!payload || typeof payload !== "object") return false;
+  const code = String(payload.code || "").trim();
+  const hasAccount = payload.account && typeof payload.account === "object";
+  if (!hasAccount && !code.startsWith("ACCOUNT_")) return false;
+  setAccountRestriction({
+    code: code || "ACCOUNT_RESTRICTED",
+    message: String(payload.error || "Account access is currently restricted.").trim(),
+    account: hasAccount ? payload.account : null,
+  });
+  return true;
+}
+
+function clearAccountRestriction() {
+  state.accountRestriction = {
+    active: false,
+    code: "",
+    message: "",
+    account: null,
+  };
+  document.body.classList.remove("account-restricted");
+  document.body.classList.remove("account-banned");
+}
+
+function setAccountRestriction(blocked) {
+  const code = String(blocked?.code || "ACCOUNT_RESTRICTED").trim();
+  const message = String(blocked?.message || "Account access is currently restricted.").trim();
+  const account = blocked?.account && typeof blocked.account === "object" ? blocked.account : null;
+  const active = !!code || !!message;
+  state.accountRestriction = {
+    active,
+    code: code || "ACCOUNT_RESTRICTED",
+    message: message || "Account access is currently restricted.",
+    account,
+  };
+  const banned = isBannedRestrictionPayload({ code, account });
+  document.body.classList.toggle("account-restricted", active);
+  document.body.classList.toggle("account-banned", active && banned);
+  if (active && state.gameMode === "real") {
+    state.gameMode = "demo";
+    state.balance = state.demoBalance;
+  }
+  refreshModeUi();
+  updateRiskPauseBanner();
+}
+
+function requireAccountActive(actionLabel) {
+  if (!isAccountRestricted()) return true;
+  const msg = String(state.accountRestriction?.message || "").trim()
+    || "Account is restricted. You can only report an issue for now.";
+  const action = actionLabel ? `${actionLabel} is unavailable.` : "This action is unavailable.";
+  ui.message.innerHTML = `<span class="bad">${action} ${msg}</span>`;
+  if (ui.feedbackStatus) {
+    ui.feedbackStatus.textContent = "Account restricted. Use this support form and our team will review your request.";
+    ui.feedbackStatus.style.color = "#ffd38f";
+  }
+  if (ui.feedbackMessage) {
+    ui.feedbackMessage.focus();
+  }
+  return false;
+}
+
 function syncActiveWallet() {
   if (state.gameMode === "real") {
     state.realBalance = Number(state.balance.toFixed(2));
@@ -421,19 +824,63 @@ function syncActiveWallet() {
 
 function refreshModeUi() {
   const isReal = state.gameMode === "real";
+  const restricted = isAccountRestricted();
   document.body.classList.toggle("mode-real", isReal);
   if (ui.modeDemoBtn) ui.modeDemoBtn.classList.toggle("active", !isReal);
   if (ui.modeRealBtn) ui.modeRealBtn.classList.toggle("active", isReal);
-  const canUseDeposit = !isReal || (isReal && isAuthenticated());
-  const canUseWithdraw = isReal && isAuthenticated();
+  const canUseDeposit = !restricted && (!isReal || (isReal && isAuthenticated()));
+  const canUseWithdraw = !restricted && isReal && isAuthenticated();
   if (ui.depositBtn) ui.depositBtn.disabled = !canUseDeposit || state.depositProcessing;
   if (ui.depositAmount) ui.depositAmount.disabled = !canUseDeposit || state.depositProcessing;
   if (ui.withdrawBtn) ui.withdrawBtn.disabled = !canUseWithdraw;
   if (ui.withdrawAmount) ui.withdrawAmount.disabled = !canUseWithdraw;
-  if (ui.withdrawPhone) ui.withdrawPhone.disabled = !canUseWithdraw;
   if (ui.accountWithdrawBtn) ui.accountWithdrawBtn.disabled = !canUseWithdraw;
   if (ui.accountWithdrawAmount) ui.accountWithdrawAmount.disabled = !canUseWithdraw;
-  if (ui.accountWithdrawPhone) ui.accountWithdrawPhone.disabled = !canUseWithdraw;
+  if (ui.notificationsToggle) ui.notificationsToggle.disabled = restricted;
+  if (ui.modeRealBtn) ui.modeRealBtn.disabled = restricted;
+  if (ui.feedbackSendBtn) ui.feedbackSendBtn.disabled = false;
+  if (ui.feedbackType) ui.feedbackType.disabled = false;
+  if (ui.feedbackContact) ui.feedbackContact.disabled = false;
+  if (ui.feedbackMessage) ui.feedbackMessage.disabled = false;
+  if (ui.feedbackRefreshBtn) ui.feedbackRefreshBtn.disabled = !isAuthenticated();
+
+  if (restricted) {
+    if (ui.growthClaimBtn) ui.growthClaimBtn.disabled = true;
+    if (ui.growthRedeemBtn) ui.growthRedeemBtn.disabled = true;
+    if (ui.growthRedeemPoints) ui.growthRedeemPoints.disabled = true;
+    if (ui.growthBonusClaimBtn) ui.growthBonusClaimBtn.disabled = true;
+    if (ui.growthCopyCodeBtn) ui.growthCopyCodeBtn.disabled = true;
+    if (ui.growthCopyLinkBtn) ui.growthCopyLinkBtn.disabled = true;
+    if (ui.growthShareBtn) ui.growthShareBtn.disabled = true;
+    if (ui.growthShareWhatsappBtn) ui.growthShareWhatsappBtn.disabled = true;
+    if (ui.growthShareTelegramBtn) ui.growthShareTelegramBtn.disabled = true;
+    if (ui.growthShareXBtn) ui.growthShareXBtn.disabled = true;
+    if (ui.growthApplyBtn) ui.growthApplyBtn.disabled = true;
+    if (ui.growthApplyCode) ui.growthApplyCode.disabled = true;
+    const note = String(state.accountRestriction?.message || "").trim()
+      || "Account is under review. You can only report an issue for now.";
+    setDepositStatus(note, "#ffd38f");
+    setWithdrawStatus(note, "#ffd38f");
+    setAccountWithdrawStatus(note, "#ffd38f");
+    if (ui.notificationsRefreshLabel) {
+      ui.notificationsRefreshLabel.textContent = "Locked";
+    }
+    return;
+  }
+  if (ui.notificationsRefreshLabel && ui.notificationsRefreshLabel.textContent === "Locked") {
+    ui.notificationsRefreshLabel.textContent = "Refresh";
+  }
+  if (ui.growthClaimBtn) ui.growthClaimBtn.disabled = !isAuthenticated();
+  if (ui.growthRedeemBtn) ui.growthRedeemBtn.disabled = !isAuthenticated();
+  if (ui.growthRedeemPoints) ui.growthRedeemPoints.disabled = !isAuthenticated();
+  if (ui.growthCopyCodeBtn) ui.growthCopyCodeBtn.disabled = !isAuthenticated();
+  if (ui.growthCopyLinkBtn) ui.growthCopyLinkBtn.disabled = !isAuthenticated();
+  if (ui.growthShareBtn) ui.growthShareBtn.disabled = !isAuthenticated();
+  if (ui.growthShareWhatsappBtn) ui.growthShareWhatsappBtn.disabled = !isAuthenticated();
+  if (ui.growthShareTelegramBtn) ui.growthShareTelegramBtn.disabled = !isAuthenticated();
+  if (ui.growthShareXBtn) ui.growthShareXBtn.disabled = !isAuthenticated();
+  if (ui.growthApplyBtn) ui.growthApplyBtn.disabled = !isAuthenticated();
+  if (ui.growthApplyCode) ui.growthApplyCode.disabled = !isAuthenticated();
   if (!canUseWithdraw) {
     if (isReal) setDepositStatus(`Minimum deposit is KES ${MIN_DEPOSIT_KES}.`);
     else setDepositStatus("Demo wallet top-up (virtual funds).");
@@ -441,8 +888,8 @@ function refreshModeUi() {
     setAccountWithdrawStatus("Switch to Real mode and login to withdraw.");
   } else {
     setDepositStatus(`Minimum deposit is KES ${MIN_DEPOSIT_KES}.`);
-    setWithdrawStatus(`Minimum withdrawal is KES ${MIN_WITHDRAW_KES}.`);
-    setAccountWithdrawStatus(`Minimum withdrawal is KES ${MIN_WITHDRAW_KES}.`);
+    setWithdrawStatus(`Minimum withdrawal is KES ${MIN_WITHDRAW_KES}. Sent to your registered number.`);
+    setAccountWithdrawStatus(`Minimum withdrawal is KES ${MIN_WITHDRAW_KES}. Sent to your registered number.`);
   }
 }
 
@@ -450,6 +897,19 @@ function setGameMode(mode, opts = {}) {
   const nextMode = mode === "real" ? "real" : "demo";
   if (state.depositProcessing) {
     if (!opts.silent) setDepositStatus("Wait for the current deposit request to finish.", "#ffb3b3");
+    return false;
+  }
+  if (nextMode === "real" && isAccountRestricted()) {
+    state.gameMode = "demo";
+    state.balance = state.demoBalance;
+    refreshModeUi();
+    if (!opts.silent) {
+      setLoginStatus(
+        String(state.accountRestriction?.message || "Account is restricted. Use support to request review."),
+        "#ffd38f"
+      );
+    }
+    updateUi();
     return false;
   }
   if (nextMode === "real" && !isAuthenticated()) {
@@ -553,11 +1013,33 @@ function persistCurrentUserAccount() {
   saveAccounts(accounts);
 }
 
+function setPasswordVisibility(inputEl, toggleEl, visible, labelText = "password") {
+  if (!inputEl) return;
+  const show = !!visible;
+  inputEl.type = show ? "text" : "password";
+  if (toggleEl) {
+    toggleEl.textContent = show ? "Hide" : "Show";
+    toggleEl.setAttribute("aria-pressed", show ? "true" : "false");
+    toggleEl.setAttribute("aria-label", `${show ? "Hide" : "Show"} ${labelText}`);
+  }
+}
+
+function resetAuthPasswordVisibility() {
+  setPasswordVisibility(ui.loginPassword, ui.loginPasswordToggle, false, "password");
+  setPasswordVisibility(ui.loginConfirmPassword, ui.loginConfirmPasswordToggle, false, "confirm password");
+}
+
+function togglePasswordVisibility(inputEl, toggleEl, labelText = "password") {
+  if (!inputEl) return;
+  const nextVisible = inputEl.type !== "text";
+  setPasswordVisibility(inputEl, toggleEl, nextVisible, labelText);
+}
+
 function setAuthMode(mode) {
   authMode = mode === "create" ? "create" : "login";
   const creating = authMode === "create";
   document.body.classList.toggle("auth-create-mode", creating);
-  if (ui.loginTitle) ui.loginTitle.textContent = creating ? "Create Account" : "Welcome Back";
+  if (ui.loginModeTitle) ui.loginModeTitle.textContent = creating ? "Create Account" : "Welcome Back";
   if (ui.loginCopy) ui.loginCopy.textContent = creating
     ? "Create an account using your valid phone number."
     : "Sign in with your phone number and password.";
@@ -565,25 +1047,76 @@ function setAuthMode(mode) {
   if (ui.authModeToggle) ui.authModeToggle.textContent = creating ? "Back to login" : "Create account";
   if (ui.loginConfirmPassword) ui.loginConfirmPassword.value = "";
   if (ui.loginReferralCode && !creating) ui.loginReferralCode.value = "";
+  if (ui.loginReferralCode && creating && !ui.loginReferralCode.value) {
+    const inviteCode = getReferralCodeFromUrl();
+    if (inviteCode) ui.loginReferralCode.value = inviteCode;
+  }
+  resetAuthPasswordVisibility();
+}
+
+async function applyAuthMeSession(me, opts = {}) {
+  if (!me || !me.authenticated || !me.user) return false;
+  state.currentUser = me.user.phone;
+  if (Number.isFinite(Number(me.wallet?.balance))) {
+    state.realBalance = Number(me.wallet.balance);
+  }
+  if (Number.isFinite(Number(me.wallet?.bonusBalance))) {
+    state.bonusBalance = Number(me.wallet.bonusBalance);
+  }
+  if (Number.isFinite(Number(me.wallet?.bonusRolloverRemaining))) {
+    state.bonusRolloverRemaining = Number(me.wallet.bonusRolloverRemaining);
+  }
+  if (me.growth && typeof me.growth === "object") {
+    state.growth = {
+      ...state.growth,
+      ...me.growth,
+    };
+  }
+
+  setAuthState(true);
+  const blockedMessage = String(me?.blocked?.message || "").trim();
+  if (blockedMessage) {
+    setAccountRestriction(me.blocked);
+    setLoginStatus(blockedMessage, "#ffd38f");
+    setGameMode("demo", { silent: true });
+  } else {
+    clearAccountRestriction();
+    const greeting = String(opts.greeting || "").trim();
+    setLoginStatus(greeting || `Welcome, ${state.currentUser}.`, "#8df4ba");
+    if (state.gameMode !== "real") setGameMode("real", { silent: true });
+  }
+
+  startGameIfNeeded();
+  await fetchMySupportRequests({ silent: true });
+  if (!isAccountRestricted()) {
+    await loadWalletActivity();
+    await fetchGrowthProfile();
+    await fetchNotifications({ silent: true });
+  }
+  updateUi();
+  saveState();
+  return true;
 }
 
 function logoutUser() {
   apiJson("/api/auth/logout", { method: "POST" }).catch(() => {});
+  setReferralClaimModalOpen(false);
   syncActiveWallet();
   persistCurrentUserAccount();
   clearSavedLogin();
+  clearAccountRestriction();
   setAuthState(false);
   setAuthMode("login");
   state.accountActivity = [];
   state.growth = null;
+  state.bonusBalance = 0;
+  state.bonusRolloverRemaining = 0;
   setAccountActivityFilter("all");
   renderGrowthProfile();
-  setMobileBetsOpen(false);
   setMobileBalanceOpen(false);
-  if (ui.withdrawPhone) ui.withdrawPhone.value = "";
-  if (ui.accountWithdrawPhone) ui.accountWithdrawPhone.value = "";
   if (ui.loginPassword) ui.loginPassword.value = "";
   if (ui.loginConfirmPassword) ui.loginConfirmPassword.value = "";
+  resetAuthPasswordVisibility();
   setGameMode("demo", { silent: true });
   setLoginStatus("Logged out. You can continue in Demo or login again.", "#9ad9ff");
 }
@@ -592,21 +1125,35 @@ function setAuthState(isAuthed) {
   document.body.classList.toggle("authenticated", isAuthed);
   if (isAuthed) document.body.classList.remove("login-open");
   if (!isAuthed) {
+    clearAccountRestriction();
+    setReferralClaimModalOpen(false);
     document.body.classList.remove("accounts-open");
+    document.body.classList.remove("notifications-open");
     if (state.gameMode === "real") {
       state.gameMode = "demo";
       state.balance = state.demoBalance;
     }
     state.growth = null;
+    state.bonusBalance = 0;
+    state.bonusRolloverRemaining = 0;
+    state.notifications = [];
+    state.notificationsUnread = 0;
+    state.supportRequests = [];
   }
   if (ui.accountsToggle) ui.accountsToggle.setAttribute("aria-expanded", "false");
+  if (ui.notificationsToggle) ui.notificationsToggle.setAttribute("aria-expanded", "false");
   refreshModeUi();
   renderGrowthProfile();
+  renderNotificationsMenu();
+  renderMySupportRequests();
 }
 
 function setAccountsOpen(open) {
-  const canOpen = !isMobileViewport();
-  const nextOpen = canOpen && !!open;
+  const nextOpen = !!open;
+  if (nextOpen) {
+    document.body.classList.remove("mobile-balance-open");
+    document.body.classList.remove("notifications-open");
+  }
   document.body.classList.toggle("accounts-open", nextOpen);
   if (ui.accountsToggle) {
     ui.accountsToggle.setAttribute("aria-expanded", String(nextOpen));
@@ -614,38 +1161,248 @@ function setAccountsOpen(open) {
   }
 }
 
-function closeWithdrawModal() {
-  document.body.classList.remove("withdraw-modal-open", "withdraw-modal-loading", "withdraw-modal-result");
+function setNotificationsOpen(open) {
+  const nextOpen = !!open;
+  if (nextOpen) {
+    document.body.classList.remove("accounts-open", "mobile-balance-open");
+  }
+  document.body.classList.toggle("notifications-open", nextOpen);
+  if (ui.notificationsToggle) {
+    ui.notificationsToggle.setAttribute("aria-expanded", String(nextOpen));
+  }
+}
+
+function renderNotificationsMenu() {
+  const unread = Math.max(0, Number(state.notificationsUnread) || 0);
+  if (ui.notificationsUnread) {
+    ui.notificationsUnread.hidden = unread <= 0;
+    ui.notificationsUnread.textContent = unread > 99 ? "99+" : String(unread);
+  }
+  if (!ui.notificationsList) return;
+  ui.notificationsList.innerHTML = "";
+  const rows = Array.isArray(state.notifications) ? state.notifications : [];
+  if (!rows.length) {
+    const empty = document.createElement("p");
+    empty.className = "activity-item";
+    empty.textContent = "No notifications yet.";
+    ui.notificationsList.appendChild(empty);
+  } else {
+    rows.slice(0, 50).forEach((row) => {
+      const p = document.createElement("p");
+      p.className = `activity-item ${row.read ? "activity-deposit" : "activity-withdraw"}`;
+      p.dataset.notificationId = String(row.id);
+      p.textContent = `${formatActivityTime(row.createdAt)} · ${row.title}: ${row.message}${row.read ? "" : " (new)"}`;
+      ui.notificationsList.appendChild(p);
+    });
+  }
+  const hasBonusClaim = Math.max(0, Number(state.bonusBalance || 0)) > 0
+    || Math.max(0, Number(state?.growth?.referralDepositBonus?.activeCount || 0)) > 0;
+  if (ui.accountsBonusDot) ui.accountsBonusDot.hidden = !hasBonusClaim;
+}
+
+function getClaimableReferralBonusSnapshot() {
+  const activeCount = Math.max(0, Number(state?.growth?.referralDepositBonus?.activeCount || 0));
+  const activeAmount = Math.max(0, Number(state?.growth?.referralDepositBonus?.activeAmount || 0));
+  const wagerMultiplier = Math.max(1, Number(state?.growth?.policy?.bonusWallet?.wagerMultiplier || 1));
+  const rolloverAdd = round2(activeAmount * wagerMultiplier);
+  return {
+    activeCount,
+    activeAmount,
+    wagerMultiplier,
+    rolloverAdd,
+  };
+}
+
+function setReferralClaimModalOpen(open) {
+  const nextOpen = !!open;
+  document.body.classList.toggle("referral-claim-open", nextOpen);
+  if (ui.referralClaimModal) ui.referralClaimModal.setAttribute("aria-hidden", nextOpen ? "false" : "true");
+}
+
+function renderReferralClaimModal(mode = "confirm", detail = null) {
+  if (!ui.referralClaimModal) return;
+  const snapshot = getClaimableReferralBonusSnapshot();
+  const count = Math.max(0, Number(detail?.count ?? snapshot.activeCount));
+  const amount = Math.max(0, Number(detail?.amount ?? snapshot.activeAmount));
+  const rollover = Math.max(0, Number(detail?.rollover ?? round2(amount * snapshot.wagerMultiplier)));
+  if (ui.referralClaimCount) ui.referralClaimCount.textContent = fmtWhole(count);
+  if (ui.referralClaimAmount) ui.referralClaimAmount.textContent = fmtMoney(amount);
+  if (ui.referralClaimRollover) ui.referralClaimRollover.textContent = fmtMoney(rollover);
+
+  if (mode === "success") {
+    if (ui.referralClaimKicker) ui.referralClaimKicker.textContent = "Claim Complete";
+    if (ui.referralClaimTitle) ui.referralClaimTitle.textContent = "Bonus moved to Bonus Wallet";
+    if (ui.referralClaimMessage) {
+      ui.referralClaimMessage.textContent = "Use Bonus Wallet for bets. Profit unlocks after rollover completion.";
+      ui.referralClaimMessage.style.color = "#8df4ba";
+    }
+    if (ui.referralClaimCancel) {
+      ui.referralClaimCancel.disabled = false;
+      ui.referralClaimCancel.textContent = "Close";
+    }
+    if (ui.referralClaimConfirm) {
+      ui.referralClaimConfirm.hidden = true;
+      ui.referralClaimConfirm.disabled = false;
+    }
+    return;
+  }
+
+  if (mode === "processing") {
+    if (ui.referralClaimKicker) ui.referralClaimKicker.textContent = "Referral Bonus Claim";
+    if (ui.referralClaimTitle) ui.referralClaimTitle.textContent = "Processing claim...";
+    if (ui.referralClaimMessage) {
+      ui.referralClaimMessage.textContent = "Please wait while we credit your Bonus Wallet.";
+      ui.referralClaimMessage.style.color = "#9ad9ff";
+    }
+    if (ui.referralClaimCancel) ui.referralClaimCancel.disabled = true;
+    if (ui.referralClaimConfirm) {
+      ui.referralClaimConfirm.hidden = false;
+      ui.referralClaimConfirm.disabled = true;
+      ui.referralClaimConfirm.textContent = "Processing...";
+    }
+    return;
+  }
+
+  if (ui.referralClaimKicker) ui.referralClaimKicker.textContent = "Referral Bonus Claim";
+  if (ui.referralClaimTitle) ui.referralClaimTitle.textContent = "Claim bonus to Bonus Wallet";
+  if (ui.referralClaimMessage) {
+    ui.referralClaimMessage.textContent = `You are claiming ${fmtMoney(amount)} from ${fmtWhole(count)} referral entr${count === 1 ? "y" : "ies"}.`;
+    ui.referralClaimMessage.style.color = "#c5d8f3";
+  }
+  if (ui.referralClaimCancel) {
+    ui.referralClaimCancel.disabled = false;
+    ui.referralClaimCancel.textContent = "Cancel";
+  }
+  if (ui.referralClaimConfirm) {
+    ui.referralClaimConfirm.hidden = false;
+    ui.referralClaimConfirm.disabled = count <= 0 || amount <= 0;
+    ui.referralClaimConfirm.textContent = "Confirm Claim";
+  }
+}
+
+async function fetchNotifications(opts = {}) {
+  if (!isAuthenticated()) return;
+  const silent = opts.silent !== false;
+  if (isAccountRestricted()) {
+    state.notifications = [];
+    state.notificationsUnread = 0;
+    renderNotificationsMenu();
+    if (!silent && ui.notificationsList) {
+      ui.notificationsList.innerHTML = "<p class=\"activity-item\">Notifications are unavailable while your account is under review.</p>";
+    }
+    return false;
+  }
+  let ok = true;
+  try {
+    const data = await apiJson("/api/notifications?limit=60", { retries: 2, retryDelayMs: 180 });
+    state.notifications = Array.isArray(data?.notifications) ? data.notifications : [];
+    state.notificationsUnread = Math.max(0, Number(data?.unreadCount || 0));
+    renderNotificationsMenu();
+  } catch (err) {
+    ok = false;
+    if (!silent && ui.notificationsList) {
+      ui.notificationsList.innerHTML = `<p class=\"activity-item\">Notifications sync failed: ${err.message || "error"}</p>`;
+    }
+  }
+  return ok;
+}
+
+async function markNotificationRead(id) {
+  if (isAccountRestricted()) return;
+  const notificationId = Number(id);
+  if (!Number.isInteger(notificationId) || notificationId <= 0) return;
+  const hit = state.notifications.find((n) => Number(n.id) === notificationId);
+  if (hit && hit.read) return;
+  try {
+    await apiJson("/api/notifications/read", {
+      method: "POST",
+      body: { id: notificationId },
+    });
+    state.notifications = state.notifications.map((n) => (Number(n.id) === notificationId ? { ...n, read: true } : n));
+    state.notificationsUnread = Math.max(0, state.notifications.filter((n) => !n.read).length);
+    renderNotificationsMenu();
+  } catch {
+    // Keep local state untouched on transient failure.
+  }
+}
+
+function closeWithdrawModal(opts = {}) {
+  document.body.classList.remove("withdraw-modal-open", "withdraw-modal-loading", "withdraw-modal-result", "withdraw-modal-confirm");
   if (ui.withdrawModal) ui.withdrawModal.setAttribute("aria-hidden", "true");
   if (withdrawModalTimer) {
     clearTimeout(withdrawModalTimer);
     withdrawModalTimer = null;
   }
+  if (typeof withdrawConfirmResolver === "function") {
+    const resolve = withdrawConfirmResolver;
+    withdrawConfirmResolver = null;
+    resolve(opts.confirmed === true);
+  }
+}
+
+function setWithdrawModalView(mode, opts = {}) {
+  if (!ui.withdrawModal || !ui.withdrawModalTitle || !ui.withdrawModalMessage) return;
+  const { title, message, closeLabel, confirmLabel } = opts;
+  document.body.classList.add("withdraw-modal-open");
+  document.body.classList.toggle("withdraw-modal-loading", mode === "loading");
+  document.body.classList.toggle("withdraw-modal-result", mode === "result");
+  document.body.classList.toggle("withdraw-modal-confirm", mode === "confirm");
+  ui.withdrawModal.setAttribute("aria-hidden", "false");
+  ui.withdrawModalTitle.textContent = title || "Withdrawal";
+  ui.withdrawModalMessage.textContent = message || "";
+  if (ui.withdrawModalClose) {
+    ui.withdrawModalClose.hidden = mode !== "result";
+    ui.withdrawModalClose.textContent = closeLabel || "OK";
+  }
+  if (ui.withdrawModalActions) {
+    ui.withdrawModalActions.hidden = mode !== "confirm";
+  }
+  if (ui.withdrawModalConfirm) {
+    ui.withdrawModalConfirm.textContent = confirmLabel || "Confirm Withdrawal";
+    ui.withdrawModalConfirm.disabled = false;
+  }
+  if (ui.withdrawModalCancel) {
+    ui.withdrawModalCancel.disabled = false;
+  }
 }
 
 function showWithdrawModalLoading() {
-  if (!ui.withdrawModalTitle || !ui.withdrawModalMessage) return;
-  document.body.classList.add("withdraw-modal-open", "withdraw-modal-loading");
-  document.body.classList.remove("withdraw-modal-result");
-  ui.withdrawModal.setAttribute("aria-hidden", "false");
-  ui.withdrawModalTitle.textContent = "Processing Withdrawal";
-  ui.withdrawModalMessage.textContent = "Please wait as we process your request...";
+  setWithdrawModalView("loading", {
+    title: "Processing Withdrawal",
+    message: "Please wait as we process your request...",
+  });
 }
 
 function showWithdrawModalResult(message) {
-  if (!ui.withdrawModalTitle || !ui.withdrawModalMessage) return;
-  document.body.classList.add("withdraw-modal-open", "withdraw-modal-result");
-  document.body.classList.remove("withdraw-modal-loading");
-  ui.withdrawModal.setAttribute("aria-hidden", "false");
-  ui.withdrawModalTitle.textContent = "Withdrawal Submitted";
-  ui.withdrawModalMessage.textContent = message;
+  setWithdrawModalView("result", {
+    title: "Withdrawal Submitted",
+    message,
+    closeLabel: "OK",
+  });
 }
 
-function applyDefaultTransactionPhone(phone) {
-  const normalized = normalizeMpesaPhone(phone);
-  if (!normalized) return;
-  if (ui.withdrawPhone) ui.withdrawPhone.value = normalized;
-  if (ui.accountWithdrawPhone) ui.accountWithdrawPhone.value = normalized;
+function promptWithdrawConfirmation(details) {
+  const payout = Number(details?.payout || 0);
+  const tax = Number(details?.tax || 0);
+  const netPayout = Number(details?.netPayout || 0);
+  const phone = String(details?.phone || "");
+  return new Promise((resolve) => {
+    if (!ui.withdrawModal || !ui.withdrawModalTitle || !ui.withdrawModalMessage) {
+      resolve(true);
+      return;
+    }
+    closeWithdrawModal({ confirmed: false });
+    withdrawConfirmResolver = resolve;
+    setWithdrawModalView("confirm", {
+      title: "Confirm Withdrawal",
+      message:
+        `Withdraw ${fmtMoney(payout)}?\n` +
+        `Service fee (7%): ${fmtMoney(tax)}\n` +
+        `You will receive: ${fmtMoney(netPayout)}\n` +
+        `Destination: ${phone}`,
+      confirmLabel: "Confirm Withdrawal",
+    });
+  });
 }
 
 function startGameIfNeeded() {
@@ -660,39 +1417,43 @@ function startGameIfNeeded() {
   initAudio();
   state.balance = state.gameMode === "real" ? state.realBalance : state.demoBalance;
   syncBetControlsFromState();
-  setMobileBetsOpen(false);
   setMobileBalanceOpen(false);
   refreshMobileControls();
   setDepositProcessing(false);
   refreshModeUi();
   setAccountActivityFilter(state.accountActivityFilter || "all");
   renderGrowthProfile();
-  renderTrustSnapshot();
   seedTickerValues();
   renderTicker();
   renderCrashHistory();
   resizeCanvas();
   updateUi();
   preloadGraphics();
-  initVantaBackground();
-  initParticlesBackground();
-  playIntroMotion();
+  preloadRichVisualLibraries()
+    .then(() => {
+      initVantaBackground();
+      initParticlesBackground();
+      playIntroMotion();
+    })
+    .catch(() => {});
   startWaiting();
   if (riskSyncTimer) clearTimeout(riskSyncTimer);
   scheduleRoundSync(120);
-  if (trustSyncTimer) clearTimeout(trustSyncTimer);
-  scheduleTrustSync(400);
-  fetchTrustSnapshot().catch(() => {});
-  if (isAuthenticated()) fetchGrowthProfile().catch(() => {});
+  if (isAuthenticated()) {
+    fetchGrowthProfile().catch(() => {});
+    fetchNotifications({ silent: true }).catch(() => {});
+  }
   rafId = requestAnimationFrame(tick);
 }
 
 function scheduleRoundSync(delayMs = 300) {
-  const delay = Math.max(80, Number(delayMs) || 300);
+  const delay = Math.max(150, Number(delayMs) || ROUND_SYNC_WAITING_MS);
   if (riskSyncTimer) clearTimeout(riskSyncTimer);
   riskSyncTimer = setTimeout(async () => {
     await syncRiskPauseState();
-    const nextDelay = state.serverRoundStatus === "running" ? 100 : 320;
+    const nextDelay = state.serverRoundStatus === "running"
+      ? (lowPowerProfile ? ROUND_SYNC_RUNNING_LOW_POWER_MS : ROUND_SYNC_RUNNING_MS)
+      : (lowPowerProfile ? ROUND_SYNC_WAITING_LOW_POWER_MS : ROUND_SYNC_WAITING_MS);
     scheduleRoundSync(nextDelay);
   }, delay);
 }
@@ -749,7 +1510,7 @@ async function syncRiskPauseState() {
   if (roundSyncBusy) return;
   roundSyncBusy = true;
   try {
-    const data = await apiJson("/api/game/state");
+    const data = await apiJson("/api/game/state", { retries: 2, retryDelayMs: 160 });
     const paused = !!data?.risk?.bettingPaused;
     const reason = typeof data?.risk?.pauseReason === "string" ? data.risk.pauseReason : "";
     state.bettingPaused = paused;
@@ -757,12 +1518,29 @@ async function syncRiskPauseState() {
     if (Number.isFinite(Number(data?.betFinalizeMs)) && Number(data.betFinalizeMs) >= 0) {
       state.betFinalizeMs = Number(data.betFinalizeMs);
     }
+    if (data?.wallet && typeof data.wallet === "object") {
+      const walletBalance = Number(data.wallet.balance);
+      if (Number.isFinite(walletBalance)) {
+        state.realBalance = walletBalance;
+        if (state.gameMode === "real") state.balance = walletBalance;
+      }
+      const bonusBalance = Number(data.wallet.bonusBalance);
+      if (Number.isFinite(bonusBalance)) state.bonusBalance = bonusBalance;
+      const bonusRollover = Number(data.wallet.bonusRolloverRemaining);
+      if (Number.isFinite(bonusRollover)) state.bonusRolloverRemaining = bonusRollover;
+    }
 
     const round = data?.round;
     if (round && Number.isInteger(round.id)) {
       state.round = round.id;
       state.crashAt = Number(round.crashPoint) || state.crashAt;
+      if (Number.isInteger(round.nonce)) state.capNonce = Number(round.nonce);
+      lockDisplayedCapForRound(round.id, round.crashCap);
       state.serverRoundStatus = typeof round.status === "string" ? round.status : state.serverRoundStatus;
+      state.sharedPulse = {
+        ...state.sharedPulse,
+        ...computeSharedPulse(round, data.serverTime),
+      };
 
       if (state.serverRoundStatus === "waiting" && Number.isFinite(Number(round.waitStartsAt)) && Number.isFinite(Number(data.serverTime))) {
         const waitDelta = Number(round.waitStartsAt) - Number(data.serverTime);
@@ -804,6 +1582,22 @@ async function syncRiskPauseState() {
     }
 
     updateRiskPauseBanner();
+    if (
+      isAuthenticated()
+      && !growthProfileSyncBusy
+      && Date.now() >= nextGrowthProfileSyncAt
+    ) {
+      growthProfileSyncBusy = true;
+      nextGrowthProfileSyncAt = Date.now() + GROWTH_PROFILE_SYNC_MS;
+      const tasks = [fetchMySupportRequests({ silent: true }).catch(() => {})];
+      if (!isAccountRestricted()) {
+        tasks.push(fetchGrowthProfile({ silent: true }).catch(() => {}));
+        tasks.push(fetchNotifications({ silent: true }).catch(() => {}));
+      }
+      Promise.allSettled(tasks).finally(() => {
+        growthProfileSyncBusy = false;
+      });
+    }
   } catch {
     // Ignore transient sync errors.
   } finally {
@@ -811,44 +1605,41 @@ async function syncRiskPauseState() {
   }
 }
 
-function isTinyMobileViewport() {
-  return window.matchMedia("(max-width: 390px)").matches;
-}
-
 function isMobileViewport() {
   return window.matchMedia("(max-width: 980px)").matches;
 }
 
 function refreshMobileControls() {
-  const betsOpen = document.body.classList.contains("mobile-bets-open");
   const balanceOpen = document.body.classList.contains("mobile-balance-open");
 
-  if (ui.mobileBetsToggle) {
-    ui.mobileBetsToggle.setAttribute("aria-expanded", String(betsOpen));
-    ui.mobileBetsToggle.textContent = betsOpen ? "Close Bets" : "Bets";
-  }
   if (ui.mobileBalanceToggle) {
     ui.mobileBalanceToggle.setAttribute("aria-expanded", String(balanceOpen));
-    ui.mobileBalanceToggle.textContent = balanceOpen ? "Close" : "Top Up +";
+    ui.mobileBalanceToggle.textContent = balanceOpen ? "Close" : "Top Up";
     ui.mobileBalanceToggle.setAttribute(
       "aria-label",
       balanceOpen ? "Close deposit and withdrawal actions" : "Open deposit and withdrawal actions"
     );
   }
-}
-
-function setMobileBetsOpen(open) {
-  const nextOpen = isTinyMobileViewport() ? !!open : false;
-  if (nextOpen) document.body.classList.remove("mobile-balance-open");
-  document.body.classList.toggle("mobile-bets-open", nextOpen);
-  refreshMobileControls();
+  if (ui.mobileWithdrawToggle) {
+    ui.mobileWithdrawToggle.disabled = balanceOpen;
+  }
 }
 
 function setMobileBalanceOpen(open) {
   const nextOpen = isMobileViewport() ? !!open : false;
-  if (nextOpen) document.body.classList.remove("mobile-bets-open");
   document.body.classList.toggle("mobile-balance-open", nextOpen);
   refreshMobileControls();
+}
+
+function openMobileBalanceFor(action = "deposit") {
+  setMobileBalanceOpen(true);
+  const focusEl = action === "withdraw" ? ui.withdrawAmount : ui.depositAmount;
+  if (focusEl) {
+    setTimeout(() => {
+      focusEl.focus();
+      focusEl.select?.();
+    }, 20);
+  }
 }
 
 function tickerClass(v) {
@@ -886,6 +1677,303 @@ function randInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
 
+function randomPulseId() {
+  return `P${randInt(1000, 9999)}`;
+}
+
+function maxInRoundForOnline(onlinePlayers) {
+  const online = Math.max(0, Math.floor(Number(onlinePlayers) || 0));
+  return Math.max(0, Math.ceil(online * 0.75) - 1);
+}
+
+function deterministicPulseId(roundId, idx) {
+  const a = (Number(roundId) || 1) * 1103515245 + (idx + 1) * 12345;
+  const id = 1000 + (Math.abs(a) % 9000);
+  return `P${id}`;
+}
+
+function deterministicUnit(roundId, idx, salt = 0) {
+  const x = Math.sin((Number(roundId) || 1) * 1299721 + idx * 7919 + salt * 2971) * 10000;
+  return x - Math.floor(x);
+}
+
+function getPulseRoundLock(roundId) {
+  const id = Math.max(1, Number(roundId) || 1);
+  let lock = pulseRoundLocks.get(id);
+  if (!lock) {
+    lock = { runningRealWager: null };
+    pulseRoundLocks.set(id, lock);
+    if (pulseRoundLocks.size > 64) {
+      const firstKey = pulseRoundLocks.keys().next().value;
+      pulseRoundLocks.delete(firstKey);
+    }
+  }
+  return lock;
+}
+
+function simulateSharedPulse(round, serverTimeMs, online, fakeOnline = online) {
+  const roundId = Math.max(1, Number(round?.id) || state.round || 1);
+  const status = String(round?.status || "waiting");
+  const serverMs = Number(serverTimeMs) || Date.now();
+  const waitStartsAt = Number(round?.waitStartsAt) || serverMs + state.waitingMs;
+  const runStartsAt = Number(round?.runStartsAt) || serverMs;
+  const crashAtMs = Number(round?.crashAt) || serverMs + 4000;
+  const liveMult = Math.max(1, Number(round?.multiplier) || 1);
+  const crashPoint = Math.max(1.01, Number(round?.crashPoint) || state.crashAt || 1.01);
+
+  const totalOnline = Math.max(0, Math.floor(Number(online) || 0));
+  const fakeOnlineCount = clamp(Math.floor(Number(fakeOnline) || 0), 0, totalOnline);
+  const fakeRoundCap = maxInRoundForOnline(fakeOnlineCount);
+  if (fakeOnlineCount <= 0 || fakeRoundCap <= 0) {
+    return { entrants: 0, inRound: 0, cashed: 0, pool: 0, payout: 0, avgStake: 0 };
+  }
+  const targetFill = 0.62 + deterministicUnit(roundId, 1, 11) * 0.28;
+  const fakeEntrantsTotal = Math.max(1, Math.min(fakeRoundCap, Math.round(fakeRoundCap * targetFill)));
+  const fakeAvgStake = 115 + Math.round(deterministicUnit(roundId, 2, 23) * 95);
+
+  if (status === "waiting") {
+    const waitRemaining = Math.max(0, waitStartsAt - serverMs);
+    const progress = clamp(1 - waitRemaining / Math.max(1000, state.waitingMs), 0, 1);
+    const inRound = Math.min(fakeRoundCap, Math.round(fakeEntrantsTotal * Math.pow(progress, 1.42)));
+    const pool = round2(inRound * fakeAvgStake);
+    return { entrants: inRound, inRound, cashed: 0, pool, payout: 0, avgStake: fakeAvgStake };
+  }
+
+  if (status === "running") {
+    const runElapsed = Math.max(0, (serverMs - runStartsAt) / 1000);
+    const runTotal = Math.max(0.1, (crashAtMs - runStartsAt) / 1000);
+    const runProgress = clamp(runElapsed / runTotal, 0, 0.995);
+    const multPressure = clamp((liveMult - 1) / Math.max(0.25, crashPoint - 1), 0, 1);
+    const exitProgress = Math.pow(runProgress, 1.58) * (0.28 + multPressure * 0.72);
+    const cashed = Math.round(fakeEntrantsTotal * exitProgress * (0.78 + deterministicUnit(roundId, 3, 7) * 0.18));
+    const inRound = Math.max(0, Math.min(fakeRoundCap, fakeEntrantsTotal - cashed));
+    const groups = buildExitGroups(roundId, cashed, Math.max(1.2, liveMult));
+    const payout = round2(groups.reduce((sum, g) => sum + g.ids.length * fakeAvgStake * g.multiplier, 0));
+    const pool = round2(fakeEntrantsTotal * fakeAvgStake);
+    return { entrants: fakeEntrantsTotal, inRound, cashed, pool, payout, avgStake: fakeAvgStake };
+  }
+
+  const cashed = Math.round(fakeEntrantsTotal * (0.58 + deterministicUnit(roundId, 4, 5) * 0.22));
+  const inRound = 0;
+  const groups = buildExitGroups(roundId, cashed, Math.max(1.2, crashPoint));
+  const payout = round2(groups.reduce((sum, g) => sum + g.ids.length * fakeAvgStake * g.multiplier, 0));
+  const pool = round2(fakeEntrantsTotal * fakeAvgStake);
+  return { entrants: fakeEntrantsTotal, inRound, cashed, pool, payout, avgStake: fakeAvgStake };
+}
+
+function buildExitGroups(roundId, cashedOut, maxMultiplier) {
+  const count = Math.max(0, Math.floor(Number(cashedOut) || 0));
+  if (!count) return [];
+  const groups = new Map();
+  const maxMult = Math.max(1.2, Number(maxMultiplier) || 1.2);
+  const spread = Math.max(0.05, maxMult - 1.15);
+
+  for (let i = 0; i < count; i += 1) {
+    const id = deterministicPulseId(roundId, i);
+    const u = deterministicUnit(roundId, i, 101);
+    const bucketRaw = 1.15 + spread * Math.pow(u, 1.45);
+    const bucket = (Math.round(bucketRaw * 10) / 10).toFixed(1);
+    if (!groups.has(bucket)) groups.set(bucket, []);
+    groups.get(bucket).push(id);
+  }
+
+  return Array.from(groups.entries())
+    .map(([multiplier, ids]) => ({ multiplier: Number(multiplier), ids }))
+    .sort((a, b) => a.multiplier - b.multiplier);
+}
+
+function deterministicPulseStake(roundId, id) {
+  const rawId = String(id || "").replace(/\D/g, "");
+  const idNum = Number(rawId) || 0;
+  const r = deterministicUnit(roundId, idNum || 1, 211);
+  if (r < 0.62) return 30 + Math.floor(r * 190);
+  if (r < 0.9) return 150 + Math.floor((r - 0.62) * 1200);
+  return 520 + Math.floor((r - 0.9) * 6800);
+}
+
+function normalizeExitPayouts(entries, targetPayout) {
+  const targetCents = Math.max(0, Math.round(Number(targetPayout || 0) * 100));
+  if (!Array.isArray(entries) || !entries.length) return [];
+
+  const baseCents = entries.map((entry) => Math.max(0, Math.round(Number(entry.payout || 0) * 100)));
+  const baseTotal = baseCents.reduce((sum, v) => sum + v, 0);
+  let cents = new Array(entries.length).fill(0);
+
+  if (baseTotal <= 0) {
+    const even = Math.floor(targetCents / entries.length);
+    cents = cents.map(() => even);
+    let remainder = targetCents - even * entries.length;
+    for (let i = entries.length - 1; i >= 0 && remainder > 0; i -= 1, remainder -= 1) {
+      cents[i] += 1;
+    }
+  } else {
+    const scaled = baseCents.map((v) => (v * targetCents) / baseTotal);
+    cents = scaled.map((v) => Math.floor(v));
+    let remainder = targetCents - cents.reduce((sum, v) => sum + v, 0);
+    const order = scaled
+      .map((v, i) => ({ i, frac: v - Math.floor(v) }))
+      .sort((a, b) => b.frac - a.frac);
+    for (let k = 0; k < order.length && remainder > 0; k += 1, remainder -= 1) {
+      cents[order[k].i] += 1;
+    }
+  }
+
+  return entries.map((entry, i) => ({
+    ...entry,
+    payout: cents[i] / 100,
+  }));
+}
+
+function computeSharedPulse(round, serverTimeMs) {
+  const roundId = Math.max(1, Number(round?.id) || state.round || 1);
+  const status = String(round?.status || "waiting");
+  const serverMs = Number(serverTimeMs) || Date.now();
+  const crashPoint = Math.max(1.01, Number(round?.crashPoint) || state.crashAt || 1.01);
+  const liveMult = Math.max(1, Number(round?.multiplier) || 1);
+  const totalWagered = Math.max(0, Number(round?.totalWagered) || 0);
+  const settledPayout = Math.max(0, Number(round?.settledPayout) || 0);
+  const realOnline = Math.max(0, Math.floor(Number(round?.realOnlineUsers) || 0));
+  let online = 0;
+  if (realOnline >= PULSE_ONLINE_REAL_OVERRIDE) {
+    online = realOnline;
+  } else {
+    const baseOnline = 16 + ((roundId * 17) % 8);
+    const wobble = Math.round(Math.sin(serverMs / 4500 + roundId * 0.23) * 2);
+    online = clamp(baseOnline + wobble, PULSE_ONLINE_MIN, PULSE_ONLINE_SOFT_MAX);
+    online = Math.max(realOnline, online);
+  }
+  const fakeOnline = realOnline >= PULSE_ONLINE_REAL_OVERRIDE ? 0 : Math.max(0, online - realOnline);
+
+  const lock = getPulseRoundLock(roundId);
+  if ((status === "running" || status === "crashed") && lock.runningRealWager === null) {
+    lock.runningRealWager = totalWagered;
+  }
+  const lockedRealWager = (status === "running" || status === "crashed")
+    ? Math.max(0, Number(lock.runningRealWager ?? totalWagered))
+    : totalWagered;
+
+  const sim = simulateSharedPulse(round, serverTimeMs, online, fakeOnline);
+  const realAvgStake = 175;
+  const realAvgPayoutPerCash = Math.max(190, realAvgStake * (1.2 + Math.min(2.5, (liveMult - 1) * 0.52)));
+  const realEntrantsRaw = Math.max(0, Math.round(lockedRealWager / realAvgStake));
+  const realEntrantsCap = realOnline > 0 ? Math.max(realOnline * 2, 1) : 0;
+  const realEntrants = realEntrantsCap > 0 ? Math.min(realEntrantsRaw, realEntrantsCap) : realEntrantsRaw;
+  const realCashed = Math.max(0, Math.min(realEntrants, Math.round(settledPayout / realAvgPayoutPerCash)));
+  const realInRound = Math.max(0, realEntrants - realCashed);
+
+  const entrantsRaw = Math.max(sim.entrants + realEntrants, sim.inRound + realInRound + sim.cashed + realCashed);
+  const entrants = Math.max(0, Math.min(online, entrantsRaw));
+  const cashedOut = Math.max(0, Math.min(entrants, sim.cashed + realCashed));
+  const inRound = Math.min(maxInRoundForOnline(online), Math.max(0, sim.inRound + realInRound));
+  const settledLoss = Math.max(0, entrants - cashedOut - inRound);
+  const denominator = cashedOut + settledLoss + inRound;
+  const cashRatio = status === "waiting" || denominator <= 0 ? 0 : (cashedOut / denominator) * 100;
+  const pool = round2(sim.pool + lockedRealWager);
+  const payout = round2(sim.payout + settledPayout);
+  const lastCrash = status === "crashed" ? crashPoint : Math.max(0, Number(state.history?.[0]) || 0);
+  const exitGroups = buildExitGroups(roundId, cashedOut, status === "crashed" ? crashPoint : Math.max(1.2, liveMult));
+
+  return {
+    online,
+    inRound,
+    pool,
+    payout,
+    cashRatio: clamp(cashRatio, 0, 100),
+    cashedOut,
+    lastCrash,
+    exitGroups,
+    roundId,
+    status,
+  };
+}
+
+function renderSharedPulseFeed() {
+  if (!ui.playerFeed) return;
+  const pulse = state.sharedPulse;
+  const groups = Array.isArray(pulse.exitGroups) ? pulse.exitGroups : [];
+  const roundId = Math.max(1, Number(pulse.roundId) || 1);
+
+  if (pulse.status === "crashed") {
+    pulseFeedFreezeOnWaiting = true;
+    pulseFeedFrozenRoundId = roundId;
+  } else if (pulse.status === "running" && roundId > pulseFeedFrozenRoundId) {
+    pulseFeedFreezeOnWaiting = false;
+  }
+  if (pulse.status === "waiting" && pulseFeedFreezeOnWaiting) {
+    return;
+  }
+
+  const signature = `${pulse.roundId}|${pulse.status}|${pulse.cashedOut}|${round2(pulse.lastCrash || 0)}|${groups
+    .map((g) => `${g.multiplier}:${g.ids.join(",")}`)
+    .join(";")}`;
+  if (signature === lastPulseFeedSignature) return;
+  lastPulseFeedSignature = signature;
+
+  const flat = [];
+  groups.forEach((group) => {
+    const m = Number(group.multiplier);
+    const ids = Array.isArray(group.ids) ? group.ids : [];
+    ids.forEach((id) => {
+      const stake = deterministicPulseStake(roundId, id);
+      const payout = round2(stake * m);
+      flat.push({ id: String(id), mult: m, payout });
+    });
+  });
+
+  const deduped = [];
+  const seen = new Set();
+  for (let i = flat.length - 1; i >= 0; i -= 1) {
+    const key = flat[i].id;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(flat[i]);
+  }
+  deduped.reverse();
+  const shown = normalizeExitPayouts(deduped, Number(pulse.payout) || 0);
+  const totalCashed = Math.max(0, Math.floor(Number(pulse.cashedOut) || shown.length));
+  const avgExit = shown.length
+    ? shown.reduce((sum, item) => sum + item.mult, 0) / shown.length
+    : 0;
+  const pressure = avgExit >= 3.5 ? "late-hold wave" : avgExit >= 2 ? "balanced exits" : "early-safe exits";
+  const crashSnapshot = pulse.status === "crashed" || (pulse.status === "waiting" && pulseFeedFreezeOnWaiting);
+  const rows = [];
+  if (crashSnapshot) {
+    rows.push(`<p class="feed-item good">Total cashed out: ${totalCashed}</p>`);
+    rows.push(`<p class="feed-item good">Pulse note: ${pressure}</p>`);
+  }
+  shown.forEach((item) => {
+    rows.push(`<p class="feed-item good">${item.id} exited ${item.mult.toFixed(2)} · ${fmtMoney(item.payout)}</p>`);
+  });
+  ui.playerFeed.innerHTML = rows.join("");
+}
+
+function sampleRealisticWager() {
+  const r = Math.random();
+  if (r < 0.58) return randInt(20, 120);
+  if (r < 0.86) return randInt(121, 380);
+  if (r < 0.97) return randInt(381, 950);
+  return randInt(951, 3000);
+}
+
+function sampleCashoutTargetMult() {
+  const r = Math.random();
+  let target;
+  // Heavier mid-range behavior: fewer ultra-early exits, more 2x-5x decisions.
+  if (r < 0.14) target = 1.35 + Math.random() * 0.55;
+  else if (r < 0.48) target = 1.9 + Math.random() * 1.05;
+  else if (r < 0.79) target = 2.95 + Math.random() * 1.55;
+  else if (r < 0.95) target = 4.5 + Math.random() * 3.4;
+  else target = 7.9 + Math.random() * 6.8;
+
+  // On stronger rounds, some players hold slightly longer.
+  const roundConfidence = clamp((state.crashAt - 2.2) / 9, 0, 1);
+  if (Math.random() < 0.58) {
+    target *= 1 + roundConfidence * (0.12 + Math.random() * 0.2);
+  }
+
+  return Number(clamp(target, 1.25, 18).toFixed(2));
+}
+
 function randomClientSeed() {
   const arr = new Uint8Array(8);
   crypto.getRandomValues(arr);
@@ -905,7 +1993,8 @@ function initAmbienceSprites() {
   if (!canvas.clientWidth || !canvas.clientHeight || gfx.ambience.length) return;
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
-  for (let i = 0; i < 40; i += 1) {
+  const count = lowPowerProfile ? 14 : 40;
+  for (let i = 0; i < count; i += 1) {
     gfx.ambience.push({
       x: Math.random() * w,
       y: Math.random() * h * 0.88,
@@ -920,19 +2009,28 @@ function initAmbienceSprites() {
 
 async function preloadGraphics() {
   try {
-    const firePromises = [];
-    for (let i = 0; i < 8; i += 1) {
-      firePromises.push(loadImage(`assets/graphics/fireframes/fire${String(i).padStart(2, "0")}.png`));
-    }
-    const [planeBlue, planeRed, speedTrail, star1, star2, star3, ...fireFrames] = await Promise.all([
+    const basePromises = [
       loadImage("assets/graphics/plane-blue.png"),
       loadImage("assets/graphics/plane-red.png"),
-      loadImage("assets/graphics/speed.png"),
-      loadImage("assets/graphics/star1.png"),
-      loadImage("assets/graphics/star2.png"),
-      loadImage("assets/graphics/star3.png"),
-      ...firePromises,
-    ]);
+    ];
+    const richPromises = lowPowerProfile
+      ? []
+      : [
+          loadImage("assets/graphics/speed.png"),
+          loadImage("assets/graphics/star1.png"),
+          loadImage("assets/graphics/star2.png"),
+          loadImage("assets/graphics/star3.png"),
+          ...Array.from({ length: 8 }, (_, i) =>
+            loadImage(`assets/graphics/fireframes/fire${String(i).padStart(2, "0")}.png`)
+          ),
+        ];
+    const loaded = await Promise.all([...basePromises, ...richPromises]);
+    const [planeBlue, planeRed] = loaded;
+    const speedTrail = lowPowerProfile ? null : loaded[2];
+    const star1 = lowPowerProfile ? null : loaded[3];
+    const star2 = lowPowerProfile ? null : loaded[4];
+    const star3 = lowPowerProfile ? null : loaded[5];
+    const fireFrames = lowPowerProfile ? [] : loaded.slice(6);
 
     gfx.planeBlue = planeBlue;
     gfx.planeRed = planeRed;
@@ -947,6 +2045,7 @@ async function preloadGraphics() {
 }
 
 async function initParticlesBackground() {
+  if (!richVisualsEnabled) return;
   if (!window.tsParticles || !document.getElementById("bg-particles")) return;
   try {
     await window.tsParticles.load({
@@ -955,16 +2054,16 @@ async function initParticlesBackground() {
         fpsLimit: 60,
         background: { color: { value: "transparent" } },
         particles: {
-          number: { value: 90, density: { enable: true, width: 1400, height: 800 } },
+          number: { value: lowPowerDevice ? 30 : 90, density: { enable: true, width: 1400, height: 800 } },
           color: { value: ["#3bd4ff", "#31e49d", "#a46bff"] },
-          opacity: { value: { min: 0.12, max: 0.45 } },
-          size: { value: { min: 1, max: 3.2 } },
-          move: { enable: true, speed: 0.8, outModes: { default: "out" } },
-          links: { enable: true, distance: 125, opacity: 0.14, color: "#7bcfff", width: 1 },
+          opacity: { value: { min: 0.1, max: lowPowerDevice ? 0.22 : 0.45 } },
+          size: { value: { min: 1, max: lowPowerDevice ? 2.2 : 3.2 } },
+          move: { enable: true, speed: lowPowerDevice ? 0.45 : 0.8, outModes: { default: "out" } },
+          links: { enable: !lowPowerDevice, distance: 125, opacity: 0.14, color: "#7bcfff", width: 1 },
         },
         interactivity: {
           events: {
-            onHover: { enable: true, mode: "grab" },
+            onHover: { enable: !lowPowerDevice, mode: "grab" },
             resize: { enable: true },
           },
           modes: { grab: { distance: 140, links: { opacity: 0.33 } } },
@@ -978,6 +2077,7 @@ async function initParticlesBackground() {
 }
 
 function initVantaBackground() {
+  if (!richVisualsEnabled) return;
   if (!window.VANTA || !window.VANTA.NET || !window.THREE) return;
   const target = document.getElementById("bg-vanta");
   if (!target) return;
@@ -1005,6 +2105,7 @@ function initVantaBackground() {
 }
 
 function playIntroMotion() {
+  if (!richVisualsEnabled) return;
   if (introPlayed || !window.gsap) return;
   introPlayed = true;
   const gsap = window.gsap;
@@ -1043,6 +2144,7 @@ function playIntroMotion() {
 }
 
 function animateCrashImpact() {
+  if (lowPowerProfile) return;
   if (!window.gsap) return;
   const gsap = window.gsap;
   gsap.fromTo(
@@ -1079,16 +2181,30 @@ function setStatus(type, text) {
 }
 
 function updateRiskPauseBanner() {
-  if (!ui.riskPauseBanner) return;
-  if (!state.bettingPaused) {
-    ui.riskPauseBanner.hidden = true;
-    ui.riskPauseBanner.textContent = "Betting paused for safety.";
-    return;
+  if (ui.riskPauseBanner) {
+    if (!state.bettingPaused) {
+      ui.riskPauseBanner.hidden = true;
+      ui.riskPauseBanner.textContent = "Betting paused for safety.";
+    } else {
+      ui.riskPauseBanner.hidden = false;
+      ui.riskPauseBanner.textContent = state.pauseReason
+        ? `Betting paused: ${state.pauseReason}`
+        : "Betting paused for safety.";
+    }
   }
-  ui.riskPauseBanner.hidden = false;
-  ui.riskPauseBanner.textContent = state.pauseReason
-    ? `Betting paused: ${state.pauseReason}`
-    : "Betting paused for safety.";
+  if (!ui.accountRestrictionBanner) return;
+  const banned = isBannedAccountRestriction();
+  ui.accountRestrictionBanner.hidden = !banned;
+  ui.accountRestrictionBanner.style.display = banned ? "grid" : "none";
+  if (!banned) return;
+
+  const message = "Account access is restricted.";
+  if (ui.accountRestrictionMessage) {
+    ui.accountRestrictionMessage.textContent = message;
+  }
+  if (ui.accountRestrictionMeta) {
+    ui.accountRestrictionMeta.textContent = "You can still report an issue while the team reviews your account.";
+  }
 }
 
 function showCashoutPopup(payout, at, slot) {
@@ -1261,6 +2377,38 @@ function setGrowthStatus(text, color = "#93a7c5") {
   ui.growthStatus.style.color = color;
 }
 
+function setGrowthBonusStatus(text, color = "#93a7c5") {
+  if (!ui.growthBonusStatus) return;
+  ui.growthBonusStatus.textContent = text;
+  ui.growthBonusStatus.style.color = color;
+}
+
+function renderGrowthBonusHistory(history) {
+  if (!ui.growthBonusHistory) return;
+  ui.growthBonusHistory.innerHTML = "";
+  if (!Array.isArray(history) || !history.length) {
+    const empty = document.createElement("p");
+    empty.className = "activity-item";
+    empty.textContent = "No referral deposit bonus history yet.";
+    ui.growthBonusHistory.appendChild(empty);
+    return;
+  }
+  history.slice(0, 20).forEach((row) => {
+    const p = document.createElement("p");
+    const isActive = String(row?.status || "") === "active";
+    const isClaimed = String(row?.status || "") === "claimed";
+    p.className = `activity-item ${isActive ? "activity-deposit" : "activity-withdraw"}`;
+    const refUser = String(row?.referredUser || "Referred user");
+    const bonus = fmtMoney(Number(row?.bonusAmount || 0));
+    const deposit = fmtMoney(Number(row?.depositAmount || 0));
+    const expires = row?.expiresAt ? formatActivityTime(row.expiresAt) : "-";
+    const claimed = row?.claimedAt ? formatActivityTime(row.claimedAt) : "-";
+    const statusText = isActive ? `active, exp ${expires}` : isClaimed ? `claimed ${claimed}` : "expired";
+    p.textContent = `${formatActivityTime(row?.createdAt)} · ${refUser} deposited ${deposit} -> bonus ${bonus} (${statusText})`;
+    ui.growthBonusHistory.appendChild(p);
+  });
+}
+
 function renderGrowthBoard(leaderboard) {
   if (!ui.growthBoard) return;
   ui.growthBoard.innerHTML = "";
@@ -1301,7 +2449,14 @@ function renderGrowthProfile() {
     if (ui.growthPoints) ui.growthPoints.textContent = "0";
     if (ui.growthStreak) ui.growthStreak.textContent = "0";
     if (ui.growthReferralCode) ui.growthReferralCode.textContent = "-";
+    if (ui.growthReferralLink) ui.growthReferralLink.textContent = "-";
     if (ui.growthReferrals) ui.growthReferrals.textContent = "0";
+    if (ui.growthCopyCodeBtn) ui.growthCopyCodeBtn.disabled = true;
+    if (ui.growthCopyLinkBtn) ui.growthCopyLinkBtn.disabled = true;
+    if (ui.growthShareBtn) ui.growthShareBtn.disabled = true;
+    if (ui.growthShareWhatsappBtn) ui.growthShareWhatsappBtn.disabled = true;
+    if (ui.growthShareTelegramBtn) ui.growthShareTelegramBtn.disabled = true;
+    if (ui.growthShareXBtn) ui.growthShareXBtn.disabled = true;
     if (ui.growthApplyCode) {
       ui.growthApplyCode.value = "";
       ui.growthApplyCode.disabled = true;
@@ -1312,6 +2467,24 @@ function renderGrowthProfile() {
       ui.growthClaimBtn.disabled = true;
       ui.growthClaimBtn.textContent = "Claim Daily Reward";
     }
+    if (ui.growthRedeemPoints) {
+      ui.growthRedeemPoints.value = "";
+      ui.growthRedeemPoints.disabled = true;
+      ui.growthRedeemPoints.placeholder = "Login to redeem";
+    }
+    if (ui.growthRedeemBtn) ui.growthRedeemBtn.disabled = true;
+    if (ui.growthRedeemHint) {
+      ui.growthRedeemHint.textContent = "Redeem 5 points = KES 1. Invite a friend: when they make their first valid deposit, you get 12 points and they get 8 points.";
+    }
+    if (ui.growthBonusPending) ui.growthBonusPending.textContent = fmtMoney(0);
+    if (ui.growthBonusRollover) ui.growthBonusRollover.textContent = fmtMoney(0);
+    if (ui.growthBonusClaimBtn) {
+      ui.growthBonusClaimBtn.disabled = true;
+      ui.growthBonusClaimBtn.textContent = "Claim Referral Bonus";
+    }
+    renderGrowthBonusHistory([]);
+    setGrowthBonusStatus("Referral bonus entries are claimable and credited to Bonus Wallet (bet only).");
+    if (ui.accountsBonusDot) ui.accountsBonusDot.hidden = true;
     if (ui.growthMissionClaim) ui.growthMissionClaim.textContent = "Daily claim: pending";
     if (ui.growthMissionBet) ui.growthMissionBet.textContent = "First bet today: pending";
     if (ui.growthMissionDeposit) ui.growthMissionDeposit.textContent = "First deposit today: pending";
@@ -1331,6 +2504,20 @@ function renderGrowthProfile() {
       ui.growthClaimBtn.disabled = true;
       ui.growthClaimBtn.textContent = "Claim Daily Reward";
     }
+    if (ui.growthRedeemPoints) {
+      ui.growthRedeemPoints.disabled = true;
+      ui.growthRedeemPoints.placeholder = "Syncing growth profile...";
+    }
+    if (ui.growthRedeemBtn) ui.growthRedeemBtn.disabled = true;
+    if (ui.growthBonusPending) ui.growthBonusPending.textContent = fmtMoney(0);
+    if (ui.growthBonusRollover) ui.growthBonusRollover.textContent = fmtMoney(0);
+    if (ui.growthBonusClaimBtn) {
+      ui.growthBonusClaimBtn.disabled = true;
+      ui.growthBonusClaimBtn.textContent = "Claim Referral Bonus";
+    }
+    renderGrowthBonusHistory([]);
+    setGrowthBonusStatus("Syncing bonus wallet...", "#9ad9ff");
+    if (ui.accountsBonusDot) ui.accountsBonusDot.hidden = true;
     if (ui.growthMissionClaim) ui.growthMissionClaim.textContent = "Daily claim: pending";
     if (ui.growthMissionBet) ui.growthMissionBet.textContent = "First bet today: pending";
     if (ui.growthMissionDeposit) ui.growthMissionDeposit.textContent = "First deposit today: pending";
@@ -1342,16 +2529,35 @@ function renderGrowthProfile() {
   const points = Number(growth.pointsBalance || 0);
   const streak = Number(growth.streakDays || 0);
   const myCode = String(growth.referralCode || "");
+  const myLink = buildReferralLink(myCode);
   const referredByCode = String(growth.referredByCode || "");
   const referrals = Number(growth.totalReferrals ?? growth.totalReferredUsers ?? 0);
   const claimAvailable = !!growth?.missions?.dailyClaim?.available;
   const firstBetDone = !!growth?.missions?.firstBetTodayDone;
   const firstDepositDone = !!growth?.missions?.firstDepositTodayDone;
+  const pointsPerKes = Math.max(1, Number(growth?.policy?.redeem?.pointsPerKes) || 5);
+  const minRedeemPoints = Math.max(pointsPerKes, Number(growth?.policy?.redeem?.minPoints) || pointsPerKes * 10);
+  const referrerQualifiedPts = Math.max(0, Number(growth?.policy?.referralQualified?.referrerPoints) || 0);
+  const refereeQualifiedPts = Math.max(0, Number(growth?.policy?.referralQualified?.refereePoints) || 0);
+  const referralDepositRate = Math.max(0, Number(growth?.policy?.referralDepositBonus?.ratePercent) || 10);
+  const referralDepositMax = Math.max(1, Number(growth?.policy?.referralDepositBonus?.maxEligibleDeposits) || 10);
+  const referralDepositStreakPts = Math.max(0, Number(growth?.policy?.referralDepositBonus?.streakPointsPerEligibleDeposit) || 5);
+  const bonusExpiryDays = Math.max(1, Number(growth?.policy?.referralDepositBonus?.bonusExpiryDays) || 30);
+  const bonusBalance = Math.max(0, Number(growth?.bonusWallet?.balance) || state.bonusBalance || 0);
+  const bonusRolloverRemaining = Math.max(0, Number(growth?.bonusWallet?.rolloverRemaining) || state.bonusRolloverRemaining || 0);
+  const bonusHistoryCount = Math.max(0, Number(growth?.referralDepositBonus?.activeCount) || 0);
 
   if (ui.growthPoints) ui.growthPoints.textContent = fmtWhole(points);
   if (ui.growthStreak) ui.growthStreak.textContent = fmtWhole(streak);
   if (ui.growthReferralCode) ui.growthReferralCode.textContent = myCode || "-";
+  if (ui.growthReferralLink) ui.growthReferralLink.textContent = myLink || "-";
   if (ui.growthReferrals) ui.growthReferrals.textContent = fmtWhole(referrals);
+  if (ui.growthCopyCodeBtn) ui.growthCopyCodeBtn.disabled = !myCode;
+  if (ui.growthCopyLinkBtn) ui.growthCopyLinkBtn.disabled = !myLink;
+  if (ui.growthShareBtn) ui.growthShareBtn.disabled = !myLink;
+  if (ui.growthShareWhatsappBtn) ui.growthShareWhatsappBtn.disabled = !myLink;
+  if (ui.growthShareTelegramBtn) ui.growthShareTelegramBtn.disabled = !myLink;
+  if (ui.growthShareXBtn) ui.growthShareXBtn.disabled = !myLink;
 
   const canApplyReferral = !referredByCode;
   if (ui.growthApplyCode) {
@@ -1359,6 +2565,10 @@ function renderGrowthProfile() {
     ui.growthApplyCode.placeholder = canApplyReferral
       ? "Enter referral code"
       : `Referral locked (${referredByCode})`;
+    if (canApplyReferral && !ui.growthApplyCode.value) {
+      const inviteCode = getReferralCodeFromUrl();
+      if (inviteCode && inviteCode !== myCode) ui.growthApplyCode.value = inviteCode;
+    }
   }
   if (ui.growthApplyBtn) ui.growthApplyBtn.disabled = !canApplyReferral;
 
@@ -1366,6 +2576,37 @@ function renderGrowthProfile() {
     ui.growthClaimBtn.disabled = !claimAvailable;
     ui.growthClaimBtn.textContent = claimAvailable ? "Claim Daily Reward" : "Daily Claimed";
   }
+  if (ui.growthRedeemPoints) {
+    ui.growthRedeemPoints.disabled = false;
+    ui.growthRedeemPoints.placeholder = `Min ${fmtWhole(minRedeemPoints)} pts`;
+    if (!ui.growthRedeemPoints.value) ui.growthRedeemPoints.value = String(minRedeemPoints);
+  }
+  if (ui.growthRedeemBtn) ui.growthRedeemBtn.disabled = points < minRedeemPoints;
+  if (ui.growthRedeemHint) {
+    ui.growthRedeemHint.textContent =
+      `Redeem ${fmtWhole(pointsPerKes)} points = KES 1. Invite a friend: when they make their first valid deposit, you get ${fmtWhole(referrerQualifiedPts)} points and they get ${fmtWhole(refereeQualifiedPts)} points.`;
+  }
+  if (ui.growthBonusPending) ui.growthBonusPending.textContent = fmtMoney(bonusBalance);
+  if (ui.growthBonusRollover) ui.growthBonusRollover.textContent = fmtMoney(bonusRolloverRemaining);
+  if (ui.growthBonusClaimBtn) {
+    ui.growthBonusClaimBtn.disabled = bonusHistoryCount <= 0;
+    ui.growthBonusClaimBtn.textContent = bonusHistoryCount > 0
+      ? `Claim Referral Bonus (${fmtWhole(bonusHistoryCount)})`
+      : "Claim Referral Bonus";
+  }
+  renderGrowthBonusHistory(growth?.referralDepositBonus?.history);
+  if (bonusBalance > 0) {
+    setGrowthBonusStatus(
+      `Bonus wallet active: ${fmtMoney(bonusBalance)}. Rollover left ${fmtMoney(bonusRolloverRemaining)} before profit unlock.`,
+      "#8df4ba"
+    );
+  } else {
+    setGrowthBonusStatus(
+      `Claimable bonus rule: earn ${referralDepositRate.toFixed(2)}% of first ${fmtWhole(referralDepositMax)} deposits per referral (+${fmtWhole(referralDepositStreakPts)} points each). Bonus expires in ${fmtWhole(bonusExpiryDays)} days.`,
+      "#93a7c5"
+    );
+  }
+  if (ui.accountsBonusDot) ui.accountsBonusDot.hidden = bonusBalance <= 0 && bonusHistoryCount <= 0;
 
   if (ui.growthMissionClaim) ui.growthMissionClaim.textContent = `Daily claim: ${claimAvailable ? "pending" : "done"}`;
   if (ui.growthMissionBet) ui.growthMissionBet.textContent = `First bet today: ${firstBetDone ? "done" : "pending"}`;
@@ -1375,7 +2616,7 @@ function renderGrowthProfile() {
   if (claimAvailable) {
     setGrowthStatus("Daily reward available. Claim now.", "#9ad9ff");
   } else if (referredByCode) {
-    setGrowthStatus(`Referral linked with ${referredByCode}.`, "#8df4ba");
+    setGrowthStatus(`Referral linked with ${referredByCode}. Claimable bonus entries: ${fmtWhole(bonusHistoryCount)}.`, "#8df4ba");
   } else {
     setGrowthStatus("Referral code can only be applied once.");
   }
@@ -1384,6 +2625,12 @@ function renderGrowthProfile() {
 function applyGrowthProfile(profile, statusText = "", statusColor = "#8df4ba") {
   if (profile && typeof profile === "object") {
     state.growth = profile;
+    if (Number.isFinite(Number(profile?.bonusWallet?.balance))) {
+      state.bonusBalance = Number(profile.bonusWallet.balance);
+    }
+    if (Number.isFinite(Number(profile?.bonusWallet?.rolloverRemaining))) {
+      state.bonusRolloverRemaining = Number(profile.bonusWallet.rolloverRemaining);
+    }
   }
   renderGrowthProfile();
   if (statusText) setGrowthStatus(statusText, statusColor);
@@ -1396,11 +2643,21 @@ async function fetchGrowthProfile(opts = {}) {
     renderGrowthProfile();
     return null;
   }
+  if (isAccountRestricted()) {
+    if (!silent) setGrowthStatus("Growth rewards are unavailable while your account is under review.", "#ffd38f");
+    return null;
+  }
 
   try {
-    const data = await apiJson("/api/growth/profile");
+    const data = await apiJson("/api/growth/profile", { retries: 2, retryDelayMs: 200 });
     if (data?.growth && typeof data.growth === "object") {
       state.growth = data.growth;
+      if (Number.isFinite(Number(data.growth?.bonusWallet?.balance))) {
+        state.bonusBalance = Number(data.growth.bonusWallet.balance);
+      }
+      if (Number.isFinite(Number(data.growth?.bonusWallet?.rolloverRemaining))) {
+        state.bonusRolloverRemaining = Number(data.growth.bonusWallet.rolloverRemaining);
+      }
       renderGrowthProfile();
       return data.growth;
     }
@@ -1412,6 +2669,10 @@ async function fetchGrowthProfile(opts = {}) {
 }
 
 async function claimDailyReward() {
+  if (!requireAccountActive("Daily reward")) {
+    setGrowthStatus("Account restricted. You can only report an issue right now.", "#ffd38f");
+    return;
+  }
   if (!isAuthenticated()) {
     setGrowthStatus("Login to claim rewards.", "#ffb3b3");
     return;
@@ -1438,6 +2699,10 @@ async function claimDailyReward() {
 }
 
 async function applyReferralCode() {
+  if (!requireAccountActive("Referral actions")) {
+    setGrowthStatus("Account restricted. Referral actions are paused for this account.", "#ffd38f");
+    return;
+  }
   if (!isAuthenticated()) {
     setGrowthStatus("Login to apply a referral code.", "#ffb3b3");
     return;
@@ -1470,46 +2735,140 @@ async function applyReferralCode() {
   }
 }
 
-function renderTrustSnapshot() {
-  const trust = state.trust;
-  if (!trust || typeof trust !== "object") {
-    if (ui.trustUsers) ui.trustUsers.textContent = "0";
-    if (ui.trustRounds) ui.trustRounds.textContent = "0";
-    if (ui.trustPayout) ui.trustPayout.textContent = "0.00%";
-    if (ui.trustUpdated) ui.trustUpdated.textContent = "Updated: -";
+async function redeemGrowthPoints() {
+  if (!requireAccountActive("Points redeem")) {
+    setGrowthStatus("Account restricted. You can only report an issue right now.", "#ffd38f");
     return;
   }
-
-  if (ui.trustUsers) ui.trustUsers.textContent = fmtWhole(trust.users);
-  if (ui.trustRounds) ui.trustRounds.textContent = fmtWhole(trust.rounds);
-  if (ui.trustPayout) ui.trustPayout.textContent = `${Number(trust.payoutRatioPercent || 0).toFixed(2)}%`;
-  if (ui.trustUpdated) {
-    const updateAt = Number(state.trustServerTime || 0);
-    ui.trustUpdated.textContent = updateAt > 0
-      ? `Updated: ${new Date(updateAt).toLocaleTimeString("en-KE")}`
-      : "Updated: -";
+  if (!isAuthenticated()) {
+    setGrowthStatus("Login to redeem points.", "#ffb3b3");
+    return;
   }
-}
-
-async function fetchTrustSnapshot() {
+  const points = Math.floor(Number(ui.growthRedeemPoints?.value || 0));
+  if (!Number.isFinite(points) || points <= 0) {
+    setGrowthStatus("Enter points to redeem.", "#ffb3b3");
+    return;
+  }
+  if (ui.growthRedeemBtn) ui.growthRedeemBtn.disabled = true;
+  setGrowthStatus("Redeeming points...", "#9ad9ff");
   try {
-    const data = await apiJson("/api/public/trust");
-    if (!data?.trust || typeof data.trust !== "object") return;
-    state.trust = data.trust;
-    state.trustServerTime = Number(data.serverTime) || Date.now();
-    renderTrustSnapshot();
-  } catch {
-    // Keep prior trust snapshot on transient errors.
+    const data = await apiJson("/api/growth/redeem-points", {
+      method: "POST",
+      body: { points },
+    });
+    const credited = Number(data?.redeem?.creditedAmount || 0);
+    const pointsUsed = Number(data?.redeem?.pointsUsed || 0);
+    const newBalance = Number(data?.wallet?.balance);
+    if (Number.isFinite(newBalance)) {
+      state.realBalance = newBalance;
+      if (state.gameMode === "real") state.balance = newBalance;
+    }
+    const newBonusBalance = Number(data?.wallet?.bonusBalance);
+    if (Number.isFinite(newBonusBalance)) state.bonusBalance = newBonusBalance;
+    const newBonusRollover = Number(data?.wallet?.bonusRolloverRemaining);
+    if (Number.isFinite(newBonusRollover)) state.bonusRolloverRemaining = newBonusRollover;
+    const growth = data?.redeem?.growth || data?.growth || null;
+    if (growth && typeof growth === "object") {
+      state.growth = growth;
+    } else {
+      await fetchGrowthProfile({ silent: true });
+    }
+    renderGrowthProfile();
+    updateUi();
+    saveState();
+    setGrowthStatus(`Redeemed ${fmtWhole(pointsUsed)} points for ${fmtMoney(credited)}.`, "#8df4ba");
+  } catch (err) {
+    renderGrowthProfile();
+    setGrowthStatus(err.message || "Redeem failed.", "#ffb3b3");
+  } finally {
+    if (ui.growthRedeemBtn) ui.growthRedeemBtn.disabled = false;
   }
 }
 
-function scheduleTrustSync(delayMs = TRUST_SYNC_MS) {
-  const delay = Math.max(1000, Number(delayMs) || TRUST_SYNC_MS);
-  if (trustSyncTimer) clearTimeout(trustSyncTimer);
-  trustSyncTimer = setTimeout(async () => {
-    await fetchTrustSnapshot();
-    scheduleTrustSync(TRUST_SYNC_MS);
-  }, delay);
+async function claimReferralWithdrawBonus() {
+  if (!requireAccountActive("Bonus claim")) {
+    setGrowthBonusStatus("Account restricted. You can only report an issue right now.", "#ffd38f");
+    return null;
+  }
+  if (!isAuthenticated()) {
+    setGrowthBonusStatus("Login to claim referral bonuses.", "#ffb3b3");
+    return null;
+  }
+  const previousRollover = Math.max(0, Number(state.bonusRolloverRemaining || 0));
+  if (ui.growthBonusClaimBtn) ui.growthBonusClaimBtn.disabled = true;
+  setGrowthBonusStatus("Claiming referral bonus...", "#9ad9ff");
+  try {
+    const data = await apiJson("/api/growth/referral-withdraw-bonus/claim", {
+      method: "POST",
+      body: {},
+    });
+    const amount = Number(data?.claim?.amount || 0);
+    const claimCount = Number(data?.claim?.count || 0);
+    const newBonusBalance = Number(data?.wallet?.bonusBalance);
+    if (Number.isFinite(newBonusBalance)) state.bonusBalance = newBonusBalance;
+    const newBonusRollover = Number(data?.wallet?.bonusRolloverRemaining);
+    if (Number.isFinite(newBonusRollover)) state.bonusRolloverRemaining = newBonusRollover;
+    const growth = data?.claim?.growth || data?.growth || null;
+    if (growth && typeof growth === "object") {
+      state.growth = growth;
+    } else {
+      await fetchGrowthProfile({ silent: true });
+    }
+    renderGrowthProfile();
+    updateUi();
+    saveState();
+    setGrowthBonusStatus(
+      `Claimed ${fmtMoney(amount)} from ${fmtWhole(claimCount)} referral bonus entr${claimCount === 1 ? "y" : "ies"}.`,
+      "#8df4ba"
+    );
+    const rolloverAfter = Number.isFinite(newBonusRollover) ? Math.max(0, newBonusRollover) : previousRollover;
+    return {
+      ok: true,
+      amount,
+      count: claimCount,
+      rolloverAdded: round2(Math.max(0, rolloverAfter - previousRollover)),
+    };
+  } catch (err) {
+    renderGrowthProfile();
+    setGrowthBonusStatus(err.message || "Referral bonus claim failed.", "#ffb3b3");
+    throw err;
+  } finally {
+    if (ui.growthBonusClaimBtn) ui.growthBonusClaimBtn.disabled = false;
+  }
+}
+
+function openReferralClaimModal() {
+  const snapshot = getClaimableReferralBonusSnapshot();
+  if (snapshot.activeCount <= 0 || snapshot.activeAmount <= 0) {
+    setGrowthBonusStatus("No referral bonus available to claim yet.", "#ffb3b3");
+    return;
+  }
+  renderReferralClaimModal("confirm");
+  setReferralClaimModalOpen(true);
+}
+
+function closeReferralClaimModal() {
+  setReferralClaimModalOpen(false);
+}
+
+async function confirmReferralClaimFromModal() {
+  const snapshot = getClaimableReferralBonusSnapshot();
+  if (snapshot.activeCount <= 0 || snapshot.activeAmount <= 0) {
+    setGrowthBonusStatus("No referral bonus available to claim yet.", "#ffb3b3");
+    closeReferralClaimModal();
+    return;
+  }
+  renderReferralClaimModal("processing");
+  try {
+    const result = await claimReferralWithdrawBonus();
+    renderReferralClaimModal("success", {
+      count: result?.count || snapshot.activeCount,
+      amount: result?.amount || snapshot.activeAmount,
+      rollover: result?.rolloverAdded || snapshot.rolloverAdd,
+    });
+  } catch {
+    closeReferralClaimModal();
+  }
 }
 
 function normalizeMpesaPhone(raw) {
@@ -1527,6 +2886,7 @@ function promptDepositForShortfall(amountNeeded) {
 }
 
 async function handleDeposit() {
+  if (!requireAccountActive("Deposits")) return;
   if (state.depositProcessing) return;
   if (state.gameMode === "real" && !isAuthenticated()) {
     setDepositStatus("Switch to Real mode and login to deposit.", "#ffb3b3");
@@ -1559,12 +2919,20 @@ async function handleDeposit() {
         state.realBalance = newBalance;
         if (state.gameMode === "real") state.balance = newBalance;
       }
+      const newBonusBalance = Number(result?.wallet?.bonusBalance);
+      if (Number.isFinite(newBonusBalance)) state.bonusBalance = newBonusBalance;
+      const newBonusRollover = Number(result?.wallet?.bonusRolloverRemaining);
+      if (Number.isFinite(newBonusRollover)) state.bonusRolloverRemaining = newBonusRollover;
       await loadWalletActivity();
       if (result?.wallet?.growth && typeof result.wallet.growth === "object") {
         state.growth = result.wallet.growth;
         renderGrowthProfile();
       }
-      setDepositStatus(`Deposit confirmed: ${fmtMoney(rounded)} added.`, "#8df4ba");
+      const referralBonus = result?.wallet?.referralQualifiedAwarded
+        ? " Referral bonus unlocked: both inviter and invited user earned points."
+        : "";
+      setDepositStatus(`Deposit confirmed: ${fmtMoney(rounded)} added.${referralBonus}`, "#8df4ba");
+      setTimeout(() => setDepositStatus(`Minimum deposit is KES ${MIN_DEPOSIT_KES}.`), 3200);
       if (ui.depositAmount) ui.depositAmount.value = String(MIN_DEPOSIT_KES);
       setDepositProcessing(false);
       saveState();
@@ -1573,6 +2941,7 @@ async function handleDeposit() {
     } catch (err) {
       setDepositProcessing(false);
       setDepositStatus(err.message || "Deposit failed.", "#ffb3b3");
+      setTimeout(() => setDepositStatus(`Minimum deposit is KES ${MIN_DEPOSIT_KES}.`), 3200);
       return;
     }
   }
@@ -1591,6 +2960,7 @@ async function handleDeposit() {
 
     const note = depositMode === "real" ? "wallet top-up" : "demo top-up";
     setDepositStatus(`${depositMode === "real" ? "Deposit" : "Demo top-up"} confirmed: ${fmtMoney(rounded)} added.`, "#8df4ba");
+    setTimeout(() => setDepositStatus(`Minimum deposit is KES ${MIN_DEPOSIT_KES}.`), 3200);
     addAccountActivity("deposit", rounded, note);
     if (ui.depositAmount) ui.depositAmount.value = String(MIN_DEPOSIT_KES);
     setDepositProcessing(false);
@@ -1599,14 +2969,15 @@ async function handleDeposit() {
   }, 850);
 }
 
-async function processWithdraw(amountRaw, phoneRaw, setStatus) {
+async function processWithdraw(amountRaw, setStatus) {
+  if (!requireAccountActive("Withdrawals")) return false;
   if (state.gameMode !== "real" || !isAuthenticated()) {
     setStatus("Switch to Real mode and login to withdraw.", "#ffb3b3");
     return false;
   }
 
   const amount = Number(amountRaw);
-  const normalizedPhone = normalizeMpesaPhone(phoneRaw);
+  const normalizedPhone = normalizeMpesaPhone(state.currentUser);
 
   if (!Number.isFinite(amount) || amount < MIN_WITHDRAW_KES) {
     setStatus(`Minimum withdrawal is KES ${MIN_WITHDRAW_KES}.`, "#ffb3b3");
@@ -1621,31 +2992,53 @@ async function processWithdraw(amountRaw, phoneRaw, setStatus) {
   const payout = Number(amount.toFixed(2));
   const tax = Number((payout * WITHDRAW_TAX_RATE).toFixed(2));
   const netPayout = Number((payout - tax).toFixed(2));
+  const confirmed = await promptWithdrawConfirmation({
+    payout,
+    tax,
+    netPayout,
+    phone: normalizedPhone,
+  });
+  if (!confirmed) {
+    setStatus("Withdrawal canceled.", "#9ad9ff");
+    setTimeout(() => {
+      setWithdrawStatus(`Minimum withdrawal is KES ${MIN_WITHDRAW_KES}. Sent to your registered number.`);
+      setAccountWithdrawStatus(`Minimum withdrawal is KES ${MIN_WITHDRAW_KES}. Sent to your registered number.`);
+    }, 1800);
+    return false;
+  }
 
   try {
     const result = await apiJson("/api/wallet/withdraw", {
       method: "POST",
       body: {
         amount: payout,
-        phone: normalizedPhone,
       },
     });
+    const payoutPhone = normalizeMpesaPhone(result?.withdrawal?.phone) || normalizedPhone;
 
     const newBalance = Number(result?.wallet?.balance);
     if (Number.isFinite(newBalance)) {
       state.realBalance = newBalance;
       if (state.gameMode === "real") state.balance = newBalance;
     }
+    const newBonusBalance = Number(result?.wallet?.bonusBalance);
+    if (Number.isFinite(newBonusBalance)) state.bonusBalance = newBonusBalance;
+    const newBonusRollover = Number(result?.wallet?.bonusRolloverRemaining);
+    if (Number.isFinite(newBonusRollover)) state.bonusRolloverRemaining = newBonusRollover;
 
     await loadWalletActivity();
     setStatus(
-      `Withdrawal requested ${fmtMoney(payout)} to ${normalizedPhone}. Tax ${fmtMoney(tax)} (${(WITHDRAW_TAX_RATE * 100).toFixed(1)}%) deducted; amount to receive ${fmtMoney(netPayout)}.`,
+      `Withdrawal requested ${fmtMoney(payout)} to ${payoutPhone}. Service fee ${fmtMoney(tax)} (7.0%) deducted; amount to receive ${fmtMoney(netPayout)}.`,
       "#8df4ba"
     );
+    setTimeout(() => {
+      setWithdrawStatus(`Minimum withdrawal is KES ${MIN_WITHDRAW_KES}. Sent to your registered number.`);
+      setAccountWithdrawStatus(`Minimum withdrawal is KES ${MIN_WITHDRAW_KES}. Sent to your registered number.`);
+    }, 3400);
     showWithdrawModalLoading();
     if (withdrawModalTimer) clearTimeout(withdrawModalTimer);
     withdrawModalTimer = setTimeout(() => {
-      const msg = `${fmtMoney(netPayout)} to ${normalizedPhone} has been submitted after ${fmtMoney(tax)} tax deduction.`;
+      const msg = `${fmtMoney(netPayout)} to ${payoutPhone} has been submitted after ${fmtMoney(tax)} service fee deduction.`;
       showWithdrawModalResult(msg);
       withdrawModalTimer = null;
     }, 950);
@@ -1655,6 +3048,10 @@ async function processWithdraw(amountRaw, phoneRaw, setStatus) {
   } catch (err) {
     const message = err.message || "Withdrawal failed.";
     setStatus(message, "#ffb3b3");
+    setTimeout(() => {
+      setWithdrawStatus(`Minimum withdrawal is KES ${MIN_WITHDRAW_KES}. Sent to your registered number.`);
+      setAccountWithdrawStatus(`Minimum withdrawal is KES ${MIN_WITHDRAW_KES}. Sent to your registered number.`);
+    }, 3400);
     if (/insufficient/i.test(message)) {
       promptDepositForShortfall(payout);
     }
@@ -1667,9 +3064,8 @@ async function handleWithdrawMpesa() {
     setWithdrawStatus(text, color);
     setAccountWithdrawStatus(text, color);
   };
-  const success = await processWithdraw(ui.withdrawAmount?.value, ui.withdrawPhone?.value, mirrorStatus);
+  const success = await processWithdraw(ui.withdrawAmount?.value, mirrorStatus);
   if (!success) return;
-  if (ui.withdrawPhone) ui.withdrawPhone.value = normalizeMpesaPhone(ui.withdrawPhone.value) || ui.withdrawPhone.value;
 }
 
 async function handleAccountPanelWithdraw() {
@@ -1677,10 +3073,134 @@ async function handleAccountPanelWithdraw() {
     setAccountWithdrawStatus(text, color);
     setWithdrawStatus(text, color);
   };
-  const success = await processWithdraw(ui.accountWithdrawAmount?.value, ui.accountWithdrawPhone?.value, mirrorStatus);
+  const success = await processWithdraw(ui.accountWithdrawAmount?.value, mirrorStatus);
   if (!success) return;
-  if (ui.accountWithdrawPhone) {
-    ui.accountWithdrawPhone.value = normalizeMpesaPhone(ui.accountWithdrawPhone.value) || ui.accountWithdrawPhone.value;
+}
+
+async function handleFeedbackSubmit() {
+  if (!ui.feedbackMessage || !ui.feedbackType) return;
+  const message = String(ui.feedbackMessage.value || "").trim();
+  const categoryRaw = String(ui.feedbackType.value || "general").trim().toLowerCase();
+  const contactRaw = String(ui.feedbackContact?.value || "").trim();
+  const allowedCategories = new Set(["general", "bug", "deposit", "withdraw", "gameplay"]);
+  const category = allowedCategories.has(categoryRaw) ? categoryRaw : "general";
+
+  if (message.length < 8) {
+    if (ui.feedbackStatus) ui.feedbackStatus.textContent = "Please enter at least 8 characters.";
+    return;
+  }
+  if (message.length > 700) {
+    if (ui.feedbackStatus) ui.feedbackStatus.textContent = "Feedback is too long. Keep it under 700 characters.";
+    return;
+  }
+
+  let contactPhone = null;
+  if (contactRaw) {
+    contactPhone = normalizeMpesaPhone(contactRaw);
+    if (!contactPhone) {
+      if (ui.feedbackStatus) ui.feedbackStatus.textContent = "Optional phone must be valid (07... or 2547...).";
+      return;
+    }
+  }
+
+  if (ui.feedbackSendBtn) ui.feedbackSendBtn.disabled = true;
+  if (ui.feedbackStatus) ui.feedbackStatus.textContent = "Sending feedback...";
+  try {
+    await apiJson("/api/feedback", {
+      method: "POST",
+      body: {
+        category,
+        message,
+        contactPhone: contactPhone || undefined,
+        page: window.location.pathname,
+      },
+    });
+    if (ui.feedbackMessage) ui.feedbackMessage.value = "";
+    if (ui.feedbackContact) ui.feedbackContact.value = "";
+    if (ui.feedbackType) ui.feedbackType.value = "general";
+    if (ui.feedbackStatus) ui.feedbackStatus.textContent = "Message sent. Support will review it.";
+    await fetchMySupportRequests({ silent: true });
+  } catch (err) {
+    if (ui.feedbackStatus) ui.feedbackStatus.textContent = err?.message || "Failed to send feedback.";
+  } finally {
+    if (ui.feedbackSendBtn) ui.feedbackSendBtn.disabled = false;
+  }
+}
+
+function renderMySupportRequests() {
+  if (!ui.feedbackRequests) return;
+  ui.feedbackRequests.innerHTML = "";
+  const rows = Array.isArray(state.supportRequests) ? state.supportRequests : [];
+
+  if (!isAuthenticated()) {
+    const empty = document.createElement("p");
+    empty.className = "activity-item";
+    empty.textContent = "Login to track your support requests.";
+    ui.feedbackRequests.appendChild(empty);
+    return;
+  }
+
+  if (!rows.length) {
+    const empty = document.createElement("p");
+    empty.className = "activity-item";
+    empty.textContent = "No requests yet. Send a message above to reach support.";
+    ui.feedbackRequests.appendChild(empty);
+    return;
+  }
+
+  rows.slice(0, 40).forEach((row) => {
+    const wrap = document.createElement("div");
+    wrap.className = "activity-item support-request-item";
+
+    const top = document.createElement("div");
+    top.className = "support-request-top";
+
+    const status = document.createElement("span");
+    const isResolved = String(row?.status || "open") === "resolved";
+    status.className = `support-request-status ${isResolved ? "is-resolved" : "is-open"}`;
+    status.textContent = isResolved ? "reviewed" : "new";
+
+    const time = document.createElement("span");
+    time.className = "tiny";
+    time.textContent = formatActivityTime(row?.createdAt || Date.now());
+
+    top.append(status, time);
+
+    const message = document.createElement("div");
+    message.className = "support-request-text";
+    message.textContent = String(row?.message || "");
+
+    wrap.append(top, message);
+
+    const adminNote = String(row?.adminNote || "").trim();
+    if (adminNote) {
+      const note = document.createElement("div");
+      note.className = "support-request-note";
+      note.textContent = `Team update: ${adminNote}`;
+      wrap.append(note);
+    }
+
+    ui.feedbackRequests.appendChild(wrap);
+  });
+}
+
+async function fetchMySupportRequests(opts = {}) {
+  const silent = opts.silent !== false;
+  if (!isAuthenticated()) {
+    state.supportRequests = [];
+    renderMySupportRequests();
+    return null;
+  }
+  try {
+    const data = await apiJson("/api/feedback/mine?limit=80", { retries: 1, retryDelayMs: 220 });
+    state.supportRequests = Array.isArray(data?.feedback) ? data.feedback : [];
+    renderMySupportRequests();
+    return state.supportRequests;
+  } catch (err) {
+    if (!silent && ui.feedbackStatus) {
+      ui.feedbackStatus.textContent = err?.message || "Support sync failed.";
+    }
+    return null;
   }
 }
 
@@ -1699,6 +3219,7 @@ function readBetForm(slot) {
 }
 
 function queueBetForNextRound(slot, opts = {}) {
+  if (!requireAccountActive("Bet placement")) return false;
   const silent = opts.silent === true;
   const source = opts.source || "manual";
   const bet = state.bets[slot];
@@ -1760,6 +3281,12 @@ function updateActionButton(slot) {
   const bet = state.bets[slot];
   const btn = ui.slots[slot].betBtn;
   if (!btn) return;
+  if (isAccountRestricted()) {
+    btn.className = "btn ghost";
+    btn.textContent = "Account Restricted";
+    btn.disabled = true;
+    return;
+  }
 
   if (state.status === "running" && bet.placed && !bet.cashedOut && bet.remaining <= 0) {
     bet.placed = false;
@@ -1861,8 +3388,8 @@ function loadState() {
       state.history = s.history
         .filter((x) => typeof x === "number" && Number.isFinite(x))
         .map((x) => Number(x.toFixed(2)))
-        .filter((x) => x >= 1 && x <= 45)
-        .slice(0, 8);
+        .filter((x) => x >= 1 && x <= 250)
+        .slice(0, MAX_CRASH_HISTORY_ITEMS);
     }
     if (Array.isArray(s.accountActivity)) {
       state.accountActivity = s.accountActivity
@@ -1890,27 +3417,112 @@ function loadState() {
   }
 }
 
-function renderCrashHistory(highlightLatest = false) {
-  ui.crashList.innerHTML = "";
-  state.history.forEach((v, idx) => {
-    const chip = document.createElement("span");
-    chip.className = "chip";
-    if (v < 2) chip.classList.add("low");
-    else if (v < 10) chip.classList.add("mid");
-    else chip.classList.add("high");
-    if (highlightLatest && idx === 0) chip.classList.add("chip-new");
-    chip.textContent = fmtMult(v);
-    ui.crashList.appendChild(chip);
+function setCrashHistoryModalOpen(open) {
+  const isOpen = !!open;
+  document.body.classList.toggle("crash-history-open", isOpen);
+  if (ui.crashHistoryModal) {
+    ui.crashHistoryModal.setAttribute("aria-hidden", isOpen ? "false" : "true");
+  }
+  if (isOpen) {
+    state.crashHistoryVisibleCount = Math.max(
+      CRASH_HISTORY_MODAL_PAGE_SIZE,
+      Number(state.crashHistoryVisibleCount || CRASH_HISTORY_MODAL_PAGE_SIZE)
+    );
+    renderCrashHistoryModal();
+  }
+}
+
+function renderCrashHistoryModal() {
+  if (!ui.crashHistoryList || !ui.crashHistorySummary || !ui.crashHistoryLoadMoreBtn) return;
+  const total = state.history.length;
+  const visibleCount = Math.max(
+    CRASH_HISTORY_MODAL_PAGE_SIZE,
+    Math.min(total, Number(state.crashHistoryVisibleCount || CRASH_HISTORY_MODAL_PAGE_SIZE))
+  );
+  const visibleRows = state.history.slice(0, visibleCount);
+
+  ui.crashHistoryList.innerHTML = "";
+  if (!visibleRows.length) {
+    const empty = document.createElement("p");
+    empty.className = "tiny";
+    empty.textContent = "No crash rounds recorded yet.";
+    ui.crashHistoryList.appendChild(empty);
+    ui.crashHistorySummary.textContent = "No rounds recorded yet.";
+    ui.crashHistoryLoadMoreBtn.disabled = true;
+    return;
+  }
+
+  visibleRows.forEach((value, idx) => {
+    const row = document.createElement("div");
+    row.className = "crash-history-item";
+    if (value < 2) row.classList.add("low");
+    else if (value < 10) row.classList.add("mid");
+    else row.classList.add("high");
+
+    const slot = document.createElement("span");
+    slot.className = "slot";
+    slot.textContent = `Latest #${idx + 1}`;
+
+    const mult = document.createElement("strong");
+    mult.textContent = fmtMult(value);
+
+    row.append(slot, mult);
+    ui.crashHistoryList.appendChild(row);
   });
 
-  ui.historyText.textContent = state.history.length
-    ? `Recent: ${state.history.map((m) => fmtMult(m)).join("  ")}`
-    : "Recent: none";
+  ui.crashHistorySummary.textContent = `Showing ${fmtWhole(visibleRows.length)} of ${fmtWhole(total)} recorded crashes.`;
+  ui.crashHistoryLoadMoreBtn.disabled = visibleRows.length >= total;
+}
+
+function openCrashHistoryModal() {
+  setCrashHistoryModalOpen(true);
+}
+
+function closeCrashHistoryModal() {
+  setCrashHistoryModalOpen(false);
+}
+
+function loadMoreCrashHistory() {
+  const total = state.history.length;
+  state.crashHistoryVisibleCount = Math.min(
+    total,
+    Number(state.crashHistoryVisibleCount || CRASH_HISTORY_MODAL_PAGE_SIZE) + CRASH_HISTORY_MODAL_PAGE_SIZE
+  );
+  renderCrashHistoryModal();
+}
+
+function renderCrashHistory(highlightLatest = false) {
+  if (ui.crashList) {
+    ui.crashList.innerHTML = "";
+    state.history.slice(0, CRASH_HISTORY_PREVIEW_COUNT).forEach((v, idx) => {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      if (v < 2) chip.classList.add("low");
+      else if (v < 10) chip.classList.add("mid");
+      else chip.classList.add("high");
+      if (highlightLatest && idx === 0) chip.classList.add("chip-new");
+      chip.textContent = fmtMult(v);
+      ui.crashList.appendChild(chip);
+    });
+  }
+
+  if (ui.historyText) {
+    const preview = state.history.slice(0, CRASH_HISTORY_PREVIEW_COUNT);
+    ui.historyText.textContent = preview.length
+      ? `Recent: ${preview.map((m) => fmtMult(m)).join("  ")}`
+      : "Recent: none";
+  }
+  if (ui.openCrashHistoryBtn) {
+    ui.openCrashHistoryBtn.textContent = `History (${fmtWhole(state.history.length)})`;
+  }
+  if (document.body.classList.contains("crash-history-open")) {
+    renderCrashHistoryModal();
+  }
 }
 
 function addCrashHistory(v) {
   state.history.unshift(v);
-  state.history = state.history.slice(0, 8);
+  state.history = state.history.slice(0, MAX_CRASH_HISTORY_ITEMS);
   state.tickerValues.unshift(v);
   state.tickerValues = state.tickerValues.slice(0, 26);
   renderCrashHistory(true);
@@ -1920,15 +3532,17 @@ function addCrashHistory(v) {
 function resetFakeRound() {
   state.fake.queue = [];
   state.fake.payoutLive = 0;
+  state.fake.settledCashPlayers = 0;
+  state.fake.settledLossPlayers = 0;
 
-  const previousOnline = state.fake.onlinePlayers || randInt(780, MAX_ONLINE_PLAYERS);
+  const previousOnline = state.fake.onlinePlayers || randInt(220, MAX_ONLINE_PLAYERS);
   const onlinePlayers = clamp(previousOnline + randInt(-10, 14), MIN_ONLINE_PLAYERS, MAX_ONLINE_PLAYERS);
-  const roundCap = Math.max(180, Math.floor(onlinePlayers * 0.74));
-  const roundFloor = Math.max(120, Math.floor(onlinePlayers * 0.4));
+  const roundCap = Math.max(120, maxInRoundForOnline(onlinePlayers));
+  const roundFloor = Math.max(120, Math.floor(onlinePlayers * 0.42));
   const roundPlayersTarget = randInt(roundFloor, Math.max(roundFloor, roundCap));
   const roundPlayersStart = randInt(
-    Math.max(30, Math.floor(roundPlayersTarget * 0.5)),
-    Math.max(42, Math.floor(roundPlayersTarget * 0.72))
+    Math.max(40, Math.floor(roundPlayersTarget * 0.56)),
+    Math.max(52, Math.floor(roundPlayersTarget * 0.76))
   );
 
   state.fake.onlinePlayers = onlinePlayers;
@@ -1938,24 +3552,22 @@ function resetFakeRound() {
   state.fake.nextOnlineShiftAt = performance.now() + randInt(450, 1250);
   state.fake.lastOnlineUpdateAt = performance.now();
 
-  const sample = 700;
+  const sample = clamp(roundPlayersTarget, 180, 520);
   const crashTime = Math.log(Math.max(state.crashAt, 1.01)) / GROWTH_RATE;
   let pool = 0;
 
   for (let i = 0; i < sample; i += 1) {
-    const wager = randInt(20, 950);
+    const wager = sampleRealisticWager();
     pool += wager;
 
-    const r = Math.random();
-    const autoAt = r < 0.55 ? Number((1.1 + Math.random() * 1.2).toFixed(2)) : r < 0.9
-      ? Number((2 + Math.random() * 4.4).toFixed(2))
-      : Number((6 + Math.random() * 11).toFixed(2));
+    const autoAt = sampleCashoutTargetMult();
+    const name = randomPulseId();
 
     if (autoAt < state.crashAt) {
       state.fake.queue.push({
         atSec: Math.log(autoAt) / GROWTH_RATE,
         kind: "cash",
-        name: `P${randInt(1000, 9999)}`,
+        name,
         payout: wager * autoAt,
         wager,
         m: autoAt,
@@ -1964,7 +3576,7 @@ function resetFakeRound() {
       state.fake.queue.push({
         atSec: crashTime + Math.random() * 0.3,
         kind: "loss",
-        name: `P${randInt(1000, 9999)}`,
+        name,
         payout: 0,
         wager,
         m: 0,
@@ -1982,6 +3594,7 @@ function resetFakeRound() {
   state.fake.queue.forEach((e) => {
     e.wager *= scale;
     e.payout *= scale;
+    e.players = scale;
   });
   state.fake.queue.sort((a, b) => a.atSec - b.atSec);
 
@@ -2001,11 +3614,11 @@ function updateLiveOnlinePopulation(ts) {
   else delta = randInt(-10, 3);
 
   let nextOnline = clamp(state.fake.onlinePlayers + delta, MIN_ONLINE_PLAYERS, MAX_ONLINE_PLAYERS);
-  const minOnlineForRound = Math.ceil((state.fake.roundPlayers || 0) / 0.74);
+  const minOnlineForRound = Math.ceil((state.fake.roundPlayers || 0) / 0.75);
   nextOnline = Math.max(nextOnline, minOnlineForRound);
   state.fake.onlinePlayers = clamp(nextOnline, MIN_ONLINE_PLAYERS, MAX_ONLINE_PLAYERS);
 
-  const maxRoundByOnline = Math.floor(state.fake.onlinePlayers * 0.74);
+  const maxRoundByOnline = maxInRoundForOnline(state.fake.onlinePlayers);
   state.fake.roundPlayersTarget = Math.min(state.fake.roundPlayersTarget, maxRoundByOnline);
   state.fake.roundPlayers = Math.min(state.fake.roundPlayers, maxRoundByOnline);
 
@@ -2016,7 +3629,7 @@ function updateLiveOnlinePopulation(ts) {
 function updateWaitingPlayerRamp(ts) {
   if (state.status !== "waiting") return;
   const start = state.fake.roundPlayersStart || state.fake.roundPlayers || 0;
-  const maxRoundByOnline = Math.floor(state.fake.onlinePlayers * 0.74);
+  const maxRoundByOnline = maxInRoundForOnline(state.fake.onlinePlayers);
   const target = clamp(
     Math.max(start, state.fake.roundPlayersTarget || state.fake.roundPlayers || start),
     start,
@@ -2041,20 +3654,43 @@ function flushFakeFeed(limit = 20) {
   let n = 0;
   while (state.fake.queue.length && state.fake.queue[0].atSec <= state.elapsed && n < limit) {
     const e = state.fake.queue.shift();
+    const playersSettled = Math.max(0.2, Number(e.players) || 1);
     n += 1;
+    state.fake.roundPlayers = Math.max(0, state.fake.roundPlayers - playersSettled);
     if (e.kind === "cash") {
       state.fake.payoutLive += e.payout;
+      state.fake.settledCashPlayers += playersSettled;
       pushFeed(`${e.name} exited ${fmtMult(e.m)} -> ${fmtMoney(e.payout)}`, "good");
     } else {
+      state.fake.settledLossPlayers += playersSettled;
       pushFeed(`${e.name} lost ${fmtMoney(e.wager)}`, "bad");
     }
   }
+}
+
+function updateStrategyStrip() {
+  if (!ui.strategyAdjustment || !ui.strategyTarget) return;
+  const cap = Number(state.capTarget);
+  ui.strategyTarget.textContent = Number.isFinite(cap) && cap >= 1 ? fmtMult(cap) : "--";
+  if (state.status === "waiting") {
+    ui.strategyAdjustment.textContent = "Cap is set. Final crash can still happen below this value.";
+    ui.strategyAdjustment.style.color = "#a9c5e8";
+    return;
+  }
+  if (state.status === "running") {
+    ui.strategyAdjustment.textContent = "Cap shown, but live risk controls can still tighten crash lower.";
+    ui.strategyAdjustment.style.color = "#ffd6a3";
+    return;
+  }
+  ui.strategyAdjustment.textContent = "Round closed. Next cap will show before takeoff.";
+  ui.strategyAdjustment.style.color = "#93b9dd";
 }
 
 function updateUi(dt = 1 / 60) {
   updateRiskPauseBanner();
   ui.round.textContent = `Round #${state.round}`;
   ui.multiplier.textContent = fmtMult(state.multiplier);
+  updateStrategyStrip();
   if (state.status === "crashed") {
     ui.multiplier.style.color = "#ff5f6d";
     ui.multiplier.style.textShadow = "0 10px 28px rgba(255, 95, 109, 0.45)";
@@ -2065,6 +3701,7 @@ function updateUi(dt = 1 / 60) {
 
   ui.balance.textContent = fmtMoney(state.balance);
   if (ui.accountBalance) ui.accountBalance.textContent = fmtMoney(state.balance);
+  if (ui.accountBonusBalance) ui.accountBonusBalance.textContent = fmtMoney(state.bonusBalance);
   if (ui.accountUser) {
     ui.accountUser.textContent = isAuthenticated() ? (state.currentUser || "-") : "Guest";
   }
@@ -2076,30 +3713,42 @@ function updateUi(dt = 1 / 60) {
   ui.clientSeed.textContent = state.clientSeed;
   ui.prevReveal.textContent = state.prevReveal;
 
+  const pulseOnlineTarget = Math.max(0, Number(state.sharedPulse.online) || 0);
+  const pulseInRoundTarget = Math.min(
+    Math.max(0, state.sharedPulse.inRound || 0),
+    maxInRoundForOnline(pulseOnlineTarget)
+  );
+  const pulsePoolTarget = Math.max(0, Number(state.sharedPulse.pool) || 0);
+  const pulsePayoutTarget = Math.max(0, Number(state.sharedPulse.payout) || 0);
+
   if (!state.counterDisplay.initialized) {
-    state.counterDisplay.online = state.fake.onlinePlayers;
-    state.counterDisplay.inRound = state.fake.roundPlayers;
-    state.counterDisplay.pool = state.fake.poolTotal;
-    state.counterDisplay.payout = state.fake.payoutLive;
+    state.counterDisplay.online = pulseOnlineTarget;
+    state.counterDisplay.inRound = pulseInRoundTarget;
+    state.counterDisplay.pool = pulsePoolTarget;
+    state.counterDisplay.payout = pulsePayoutTarget;
     state.counterDisplay.initialized = true;
   }
 
-  state.counterDisplay.online = easeValue(state.counterDisplay.online, state.fake.onlinePlayers, dt, 8.5);
-  state.counterDisplay.inRound = easeValue(state.counterDisplay.inRound, state.fake.roundPlayers, dt, 9.2);
-  state.counterDisplay.pool = easeValue(state.counterDisplay.pool, state.fake.poolTotal, dt, 7.2);
-  state.counterDisplay.payout = easeValue(state.counterDisplay.payout, state.fake.payoutLive, dt, 8.4);
-  const displayCap = state.counterDisplay.online * 0.74;
+  state.counterDisplay.online = easeValue(state.counterDisplay.online, pulseOnlineTarget, dt, 8.5);
+  state.counterDisplay.inRound = easeValue(state.counterDisplay.inRound, pulseInRoundTarget, dt, 9.2);
+  state.counterDisplay.pool = pulsePoolTarget;
+  state.counterDisplay.payout = pulsePayoutTarget;
+  const displayCap = maxInRoundForOnline(state.counterDisplay.online);
   state.counterDisplay.inRound = Math.min(state.counterDisplay.inRound, displayCap);
 
   ui.onlineCount.textContent = Math.round(state.counterDisplay.online).toLocaleString();
   ui.roundCount.textContent = Math.round(state.counterDisplay.inRound).toLocaleString();
   if (ui.roundCountShadow) ui.roundCountShadow.textContent = Math.round(state.counterDisplay.inRound).toLocaleString();
   if (ui.playersLiveText) {
-    const ago = state.fake.lastOnlineUpdateAt ? Math.max(0, (performance.now() - state.fake.lastOnlineUpdateAt) / 1000) : 0;
-    ui.playersLiveText.textContent = ago < 0.7 ? "Live sync: just now" : `Live sync: ${ago.toFixed(1)}s ago`;
+    ui.playersLiveText.textContent = "Sync: active";
   }
   ui.poolTotal.textContent = fmtMoney(state.counterDisplay.pool);
   ui.payoutTotal.textContent = fmtMoney(state.counterDisplay.payout);
+  if (ui.cashoutRatio) {
+    const shownRatio = state.status === "waiting" ? 0 : Number(state.sharedPulse.cashRatio) || 0;
+    ui.cashoutRatio.textContent = `${clamp(shownRatio, 0, 100).toFixed(2)}%`;
+  }
+  renderSharedPulseFeed();
 
   state.bets.forEach((_, slot) => updateActionButton(slot));
 }
@@ -2117,7 +3766,8 @@ function syncBetControlsFromState() {
 }
 
 function resizeCanvas() {
-  const ratio = window.devicePixelRatio || 1;
+  const ratioCap = lowPowerProfile ? 1 : (isMobileViewport() ? 1.15 : 1.75);
+  const ratio = Math.min(window.devicePixelRatio || 1, ratioCap);
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   canvas.width = Math.round(w * ratio);
@@ -2218,7 +3868,8 @@ function drawPlaneMotionBlur() {
 
 function spawnCrashParticles(x, y) {
   const burst = [];
-  for (let i = 0; i < 58; i += 1) {
+  const burstCount = lowPowerProfile ? 20 : 58;
+  for (let i = 0; i < burstCount; i += 1) {
     const speed = 70 + Math.random() * 230;
     const theta = -Math.PI * 0.9 + Math.random() * Math.PI * 1.4;
     burst.push({
@@ -2310,6 +3961,7 @@ function drawPlane(x, y, angle, damaged = false) {
 }
 
 function drawAmbientStars(w, h, dt) {
+  if (lowPowerProfile) return;
   if (!gfx.loaded || !gfx.stars.length) return;
   initAmbienceSprites();
   ctx.save();
@@ -2349,9 +4001,11 @@ function drawFlight(dt = 1 / 60) {
   sky.addColorStop(1, "rgb(2,4,9)");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
-  drawAmbientStars(w, h, Math.max(0.001, dt) * 0.45);
+  if (!lowPowerProfile) {
+    drawAmbientStars(w, h, Math.max(0.001, dt) * 0.45);
+  }
 
-  const rays = 18;
+  const rays = lowPowerProfile ? 8 : 18;
   const span = Math.PI * 0.84;
   const startA = -Math.PI * 0.98;
   const rayLen = Math.max(w, h) * 1.8;
@@ -2372,12 +4026,14 @@ function drawFlight(dt = 1 / 60) {
     ctx.fill();
   }
 
-  const glow = ctx.createRadialGradient(w * 0.43, h * 0.48, 40, w * 0.43, h * 0.5, w * 0.72);
-  glow.addColorStop(0, "rgba(85,194,255,0.32)");
-  glow.addColorStop(0.6, "rgba(22,92,138,0.14)");
-  glow.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, w, h);
+  if (!lowPowerProfile) {
+    const glow = ctx.createRadialGradient(w * 0.43, h * 0.48, 40, w * 0.43, h * 0.5, w * 0.72);
+    glow.addColorStop(0, "rgba(85,194,255,0.32)");
+    glow.addColorStop(0.6, "rgba(22,92,138,0.14)");
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+  }
 
   if (state.points.length < 2) {
     state.planeDrawX = launchX + 8;
@@ -2393,7 +4049,9 @@ function drawFlight(dt = 1 / 60) {
   const graphH = h * 0.76;
 
   const plotted = state.points.map((p) => {
-    const eased = 1 - Math.exp(-TAKEOFF_X_RATE * p.x);
+    // Visual-only speed boost: as multiplier rises, the curve advances faster across X.
+    const pointBoost = 1 + clamp((Math.max(1, p.y) - 1) / 8, 0, VISUAL_SPEED_BOOST_MAX);
+    const eased = 1 - Math.exp(-TAKEOFF_X_RATE * p.x * pointBoost);
     const xNorm = clamp(eased, 0, 1);
     const yNorm = Math.pow(xNorm, 1.08);
     return {
@@ -2444,27 +4102,28 @@ function drawFlight(dt = 1 / 60) {
   ctx.shadowBlur = 14 + speedFactor * 9;
   ctx.stroke(curvePath);
 
-  ctx.globalCompositeOperation = "screen";
-  const shimmer = ctx.createLinearGradient(launchX, baselineY, lx, ly);
-  shimmer.addColorStop(0, "rgba(255,255,255,0)");
-  shimmer.addColorStop(clamp((Math.sin(phase) + 1) * 0.5, 0.04, 0.96), "rgba(255,255,255,0.9)");
-  shimmer.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.strokeStyle = shimmer;
-  ctx.lineWidth = 1.45 + speedFactor * 0.9;
-  ctx.shadowBlur = 0;
-  ctx.stroke(curvePath);
+  if (!lowPowerProfile) {
+    ctx.globalCompositeOperation = "screen";
+    const shimmer = ctx.createLinearGradient(launchX, baselineY, lx, ly);
+    shimmer.addColorStop(0, "rgba(255,255,255,0)");
+    shimmer.addColorStop(clamp((Math.sin(phase) + 1) * 0.5, 0.04, 0.96), "rgba(255,255,255,0.9)");
+    shimmer.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.strokeStyle = shimmer;
+    ctx.lineWidth = 1.45 + speedFactor * 0.9;
+    ctx.shadowBlur = 0;
+    ctx.stroke(curvePath);
 
-  // Tip spark cluster for "charged" feeling.
-  const sparkCount = 3 + Math.round(speedFactor * 3);
-  for (let i = 0; i < sparkCount; i += 1) {
-    const a = phase * 2.2 + i * ((Math.PI * 2) / sparkCount);
-    const r = 4 + i * 1.8 + speedFactor * 3.5;
-    const sx = lx + Math.cos(a) * r;
-    const sy = ly + Math.sin(a) * (r * 0.65);
-    ctx.fillStyle = `rgba(255, ${190 + i * 12}, ${120 + i * 8}, ${0.24 + speedFactor * 0.36})`;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 1.2 + speedFactor * 0.9, 0, Math.PI * 2);
-    ctx.fill();
+    const sparkCount = 3 + Math.round(speedFactor * 3);
+    for (let i = 0; i < sparkCount; i += 1) {
+      const a = phase * 2.2 + i * ((Math.PI * 2) / sparkCount);
+      const r = 4 + i * 1.8 + speedFactor * 3.5;
+      const sx = lx + Math.cos(a) * r;
+      const sy = ly + Math.sin(a) * (r * 0.65);
+      ctx.fillStyle = `rgba(255, ${190 + i * 12}, ${120 + i * 8}, ${0.24 + speedFactor * 0.36})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 1.2 + speedFactor * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   ctx.globalCompositeOperation = "source-over";
@@ -2488,14 +4147,19 @@ function drawFlight(dt = 1 / 60) {
   }
   const prevX = state.planeDrawX;
   const prevY = state.planeDrawY;
-  const follow = 1 - Math.exp(-(state.status === "running" ? 12 : 8) * dt);
+  const followSpeed = state.status === "running"
+    ? 12 + clamp((state.multiplier - 1) * 2.2, 0, 6.5)
+    : 8;
+  const follow = 1 - Math.exp(-followSpeed * dt);
   state.planeDrawX += (lx - state.planeDrawX) * follow;
   state.planeDrawY += (ly - state.planeDrawY) * follow;
   state.planeVelX = (state.planeDrawX - prevX) / Math.max(dt, 0.001);
   state.planeVelY = (state.planeDrawY - prevY) / Math.max(dt, 0.001);
 
-  if (state.status !== "crashed") pushPlaneTrail(state.planeDrawX, state.planeDrawY, state.planeAngle);
-  fadePlaneTrail(dt);
+  if (!lowPowerProfile) {
+    if (state.status !== "crashed") pushPlaneTrail(state.planeDrawX, state.planeDrawY, state.planeAngle);
+    fadePlaneTrail(dt);
+  }
 
   if (state.status === "crashed" && state.crashStartedAt) {
     const p = clamp((performance.now() - state.crashStartedAt) / state.crashDurationMs, 0, 1);
@@ -2505,7 +4169,7 @@ function drawFlight(dt = 1 / 60) {
     drawCrashTrail(state.planeDrawX, state.planeDrawY, fxX, fxY, p);
     drawPlane(fxX, fxY, state.planeAngle + p * 1.2, true);
   } else {
-    drawPlaneMotionBlur();
+    if (!lowPowerProfile) drawPlaneMotionBlur();
     drawPlane(state.planeDrawX, state.planeDrawY, state.planeAngle, false);
   }
 }
@@ -2520,6 +4184,9 @@ async function fetchRound() {
     },
   });
   state.crashAt = data.crashPoint;
+  lockDisplayedCapForRound(data.roundId, data.crashCap);
+  const capNonce = Number(data.nonce);
+  if (Number.isInteger(capNonce) && capNonce > 0) state.capNonce = capNonce;
   state.serverHash = data.serverSeedHash;
   state.clientSeed = data.clientSeed;
   state.houseEdgePercent = data.houseEdgePercent;
@@ -2571,7 +4238,7 @@ async function verifyPreviousRound() {
 
     const result = await response.json();
     if (result.hashMatches && result.crashWithinCap) {
-      ui.verifyResult.innerHTML = `<span class=\"good\">Verified (cap ${fmtMult(result.computedCrashPointCap)}).</span>`;
+      ui.verifyResult.innerHTML = '<span class="good">Verified.</span>';
     } else {
       ui.verifyResult.innerHTML = '<span class="bad">Verification mismatch.</span>';
     }
@@ -2583,6 +4250,10 @@ async function verifyPreviousRound() {
 async function placeBet(slot, opts = {}) {
   const silent = opts.silent === true;
   const source = opts.source || "manual";
+  if (isAccountRestricted()) {
+    if (!silent) requireAccountActive("Bet placement");
+    return false;
+  }
 
   const bet = state.bets[slot];
   if (state.bettingPaused) {
@@ -2665,6 +4336,10 @@ async function placeBet(slot, opts = {}) {
         state.realBalance = walletBalance;
         state.balance = walletBalance;
       }
+      const bonusBalance = Number(result?.bet?.bonusBalance);
+      if (Number.isFinite(bonusBalance)) state.bonusBalance = bonusBalance;
+      const bonusRollover = Number(result?.bet?.bonusRolloverRemaining);
+      if (Number.isFinite(bonusRollover)) state.bonusRolloverRemaining = bonusRollover;
       const serverBetId = Number(result?.bet?.betId);
       bet.serverBetId = Number.isInteger(serverBetId) ? serverBetId : null;
       if (result?.bet?.growth && typeof result.bet.growth === "object") {
@@ -2711,6 +4386,7 @@ async function placeBet(slot, opts = {}) {
 }
 
 function cancelPendingNextBet(slot) {
+  if (isAccountRestricted()) return false;
   const bet = state.bets[slot];
   if (state.status !== "running" || !bet.pendingNext) return false;
   bet.pendingNext = null;
@@ -2724,6 +4400,7 @@ function cancelPendingNextBet(slot) {
 }
 
 async function cancelWaitingBet(slot) {
+  if (isAccountRestricted()) return false;
   const bet = state.bets[slot];
   if (state.status !== "waiting" || !bet.placed || bet.cashedOut || bet.remaining <= 0) return false;
 
@@ -2745,6 +4422,10 @@ async function cancelWaitingBet(slot) {
         state.realBalance = walletBalance;
         state.balance = walletBalance;
       }
+      const bonusBalance = Number(result?.cancel?.bonusBalance);
+      if (Number.isFinite(bonusBalance)) state.bonusBalance = bonusBalance;
+      const bonusRollover = Number(result?.cancel?.bonusRolloverRemaining);
+      if (Number.isFinite(bonusRollover)) state.bonusRolloverRemaining = bonusRollover;
     } catch (err) {
       updateBetStatus(slot, `Cancel failed: ${err.message}`, "#ffb3b3");
       return false;
@@ -2768,6 +4449,7 @@ async function cancelWaitingBet(slot) {
 }
 
 function tryAutoBetSlots() {
+  if (isAccountRestricted()) return;
   if (state.status !== "waiting") return;
   state.bets.forEach((bet, slot) => {
     if (!ui.slots[slot].autoBet.checked || bet.placed || bet.pendingNext) return;
@@ -2780,6 +4462,14 @@ function tryAutoBetSlots() {
 }
 
 async function acceptPendingBetsForCurrentRound() {
+  if (isAccountRestricted()) {
+    state.bets.forEach((bet, slot) => {
+      if (!bet.pendingNext) return;
+      bet.pendingNext = null;
+      updateBetStatus(slot, "Pending bet cleared (account restricted)", "#ffd38f");
+    });
+    return { accepted: 0, rejected: 0 };
+  }
   let accepted = 0;
   let rejected = 0;
 
@@ -2810,6 +4500,7 @@ async function acceptPendingBetsForCurrentRound() {
 }
 
 async function cashOut(slot, at, kind = "manual") {
+  if (isAccountRestricted()) return;
   if (!CASHOUT_ENABLED) return;
   const bet = state.bets[slot];
   if (!bet.placed || bet.cashedOut || state.status !== "running") return;
@@ -2832,8 +4523,22 @@ async function cashOut(slot, at, kind = "manual") {
       } else {
         state.balance += payout;
       }
+      const bonusBalance = Number(result?.cashout?.bonusBalance);
+      if (Number.isFinite(bonusBalance)) state.bonusBalance = bonusBalance;
     } catch (err) {
-      updateBetStatus(slot, `Cashout failed: ${err.message}`, "#ffb3b3");
+      const raw = String(err?.message || "").toLowerCase();
+      let userMessage = "Cashout not completed. Please try in the next round.";
+      if (raw.includes("already settled")) {
+        userMessage = "This bet was already finalized. No extra cashout is needed.";
+      } else if (raw.includes("round already crashed") || raw.includes("round not running")) {
+        userMessage = "Too late to cash out. The round has already ended.";
+      } else if (raw.includes("temporarily unavailable") || raw.includes("liquidity")) {
+        userMessage = "Cashout is temporarily unavailable. Try again shortly.";
+      } else if (raw.includes("not found")) {
+        userMessage = "We could not find this bet. Please place a new bet next round.";
+      }
+      updateBetStatus(slot, userMessage, "#ffb3b3");
+      ui.message.innerHTML = `<span class="bad">${userMessage}</span>`;
       return;
     }
   } else {
@@ -2936,7 +4641,7 @@ function startRunning() {
   state.points = [{ x: 0, y: 1 }, { x: state.elapsed, y: state.multiplier }];
   state.syncedRunElapsedSec = 0;
   const runTarget = Math.max(state.fake.roundPlayers, state.fake.roundPlayersTarget || state.fake.roundPlayers);
-  state.fake.roundPlayers = Math.min(runTarget, Math.floor(state.fake.onlinePlayers * 0.74));
+  state.fake.roundPlayers = Math.min(runTarget, maxInRoundForOnline(state.fake.onlinePlayers));
   state.fake.poolTotal = Math.max(state.fake.poolTotal, state.fake.poolTotalTarget || state.fake.poolTotal);
   state.planeDrawX = NaN;
   state.planeDrawY = NaN;
@@ -2945,7 +4650,7 @@ function startRunning() {
   state.planeTrail = [];
   ui.waitTimer.textContent = "In flight";
   playSfx("start");
-  pushFeed(`${state.fake.roundPlayers} players in this round. Pool ${fmtMoney(state.fake.poolTotal)}.`);
+  pushFeed(`${Math.round(state.sharedPulse.inRound || 0)} players in this round. Pool ${fmtMoney(state.sharedPulse.pool || 0)}.`);
 
   let active = 0;
   state.bets.forEach((bet, slot) => {
@@ -2989,7 +4694,9 @@ function crashRound(opts = {}) {
 
   addCrashHistory(state.crashAt);
   flushFakeFeed(200);
-  pushFeed(`Round ${state.round} crashed ${fmtMult(state.crashAt)} | payout ${fmtMoney(state.fake.payoutLive)} / pool ${fmtMoney(state.fake.poolTotal)}`);
+  pushFeed(
+    `Round ${state.round} crashed ${fmtMult(state.crashAt)} | payout ${fmtMoney(state.sharedPulse.payout || 0)} / pool ${fmtMoney(state.sharedPulse.pool || 0)}`
+  );
 
   saveState();
   updateUi();
@@ -3003,7 +4710,13 @@ function crashRound(opts = {}) {
 
 function tick(ts) {
   if (!state.lastTs) state.lastTs = ts;
-  const dt = (ts - state.lastTs) / 1000;
+  const frameDeltaMs = ts - state.lastTs;
+  const targetFrameMs = lowPowerProfile ? 1000 / 20 : (isMobileViewport() ? 1000 / 30 : 1000 / 60);
+  if (frameDeltaMs < targetFrameMs * 0.84) {
+    rafId = requestAnimationFrame(tick);
+    return;
+  }
+  const dt = Math.min(0.05, frameDeltaMs / 1000);
   state.lastTs = ts;
   updateLiveOnlinePopulation(ts);
 
@@ -3068,7 +4781,10 @@ function tick(ts) {
   }
 
   drawFlight(dt);
-  updateUi(dt);
+  if (ts - lastUiUpdateAt >= UI_UPDATE_INTERVAL_MS) {
+    updateUi(dt);
+    lastUiUpdateAt = ts;
+  }
   rafId = requestAnimationFrame(tick);
 }
 
@@ -3081,7 +4797,7 @@ ui.slots.forEach((slotUi, slot) => {
     }
     if (!bet.placed) {
       const placed = await placeBet(slot);
-      if (placed) setMobileBetsOpen(false);
+      if (placed) setMobileBalanceOpen(false);
       return;
     }
     if (!bet.cashedOut && state.status === "waiting" && bet.remaining > 0) {
@@ -3147,29 +4863,26 @@ if (ui.withdrawAmount) {
     if (ev.key === "Enter") handleWithdrawMpesa();
   });
 }
-if (ui.withdrawPhone) {
-  ui.withdrawPhone.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter") handleWithdrawMpesa();
-  });
-}
 if (ui.accountWithdrawBtn) ui.accountWithdrawBtn.addEventListener("click", handleAccountPanelWithdraw);
 if (ui.accountWithdrawAmount) {
   ui.accountWithdrawAmount.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter") handleAccountPanelWithdraw();
   });
 }
-if (ui.accountWithdrawPhone) {
-  ui.accountWithdrawPhone.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter") handleAccountPanelWithdraw();
-  });
-}
 if (ui.withdrawModalClose) {
-  ui.withdrawModalClose.addEventListener("click", closeWithdrawModal);
+  ui.withdrawModalClose.addEventListener("click", () => closeWithdrawModal());
+}
+if (ui.withdrawModalCancel) {
+  ui.withdrawModalCancel.addEventListener("click", () => closeWithdrawModal({ confirmed: false }));
+}
+if (ui.withdrawModalConfirm) {
+  ui.withdrawModalConfirm.addEventListener("click", () => closeWithdrawModal({ confirmed: true }));
 }
 if (ui.withdrawModal) {
   ui.withdrawModal.addEventListener("click", (ev) => {
     if (ev.target === ui.withdrawModal && !document.body.classList.contains("withdraw-modal-loading")) {
-      closeWithdrawModal();
+      const isConfirm = document.body.classList.contains("withdraw-modal-confirm");
+      closeWithdrawModal({ confirmed: isConfirm ? false : undefined });
     }
   });
 }
@@ -3190,6 +4903,52 @@ if (ui.accountsToggle) {
 if (ui.accountsOverlay) {
   ui.accountsOverlay.addEventListener("click", () => setAccountsOpen(false));
 }
+if (ui.notificationsToggle) {
+  ui.notificationsToggle.addEventListener("click", () => {
+    if (isAccountRestricted()) {
+      if (ui.feedbackStatus) {
+        ui.feedbackStatus.textContent = "Notifications are unavailable while your account is under review.";
+        ui.feedbackStatus.style.color = "#ffd38f";
+      }
+      return;
+    }
+    const next = !document.body.classList.contains("notifications-open");
+    setNotificationsOpen(next);
+  });
+}
+if (ui.notificationsOverlay) {
+  ui.notificationsOverlay.addEventListener("click", () => setNotificationsOpen(false));
+}
+if (ui.notificationsRefreshBtn) {
+  ui.notificationsRefreshBtn.addEventListener("click", async () => {
+    if (ui.notificationsRefreshBtn.classList.contains("is-loading")) return;
+    ui.notificationsRefreshBtn.classList.add("is-loading");
+    ui.notificationsRefreshBtn.classList.remove("is-success");
+    if (ui.notificationsRefreshLabel) ui.notificationsRefreshLabel.textContent = "Refreshing...";
+    const ok = await fetchNotifications({ silent: false });
+    ui.notificationsRefreshBtn.classList.remove("is-loading");
+    if (ok) {
+      ui.notificationsRefreshBtn.classList.add("is-success");
+      if (ui.notificationsRefreshLabel) ui.notificationsRefreshLabel.textContent = "Updated";
+      setTimeout(() => {
+        ui.notificationsRefreshBtn.classList.remove("is-success");
+        if (ui.notificationsRefreshLabel) ui.notificationsRefreshLabel.textContent = "Refresh";
+      }, 1100);
+    } else {
+      if (ui.notificationsRefreshLabel) ui.notificationsRefreshLabel.textContent = "Retry";
+      setTimeout(() => {
+        if (ui.notificationsRefreshLabel) ui.notificationsRefreshLabel.textContent = "Refresh";
+      }, 1200);
+    }
+  });
+}
+if (ui.notificationsList) {
+  ui.notificationsList.addEventListener("click", (ev) => {
+    const item = ev.target instanceof HTMLElement ? ev.target.closest("[data-notification-id]") : null;
+    if (!item) return;
+    markNotificationRead(item.getAttribute("data-notification-id"));
+  });
+}
 if (ui.openLoginBtn) {
   ui.openLoginBtn.addEventListener("click", () => {
     document.body.classList.add("login-open");
@@ -3203,19 +4962,19 @@ if (ui.modeDemoBtn) {
 if (ui.modeRealBtn) {
   ui.modeRealBtn.addEventListener("click", () => setGameMode("real"));
 }
-if (ui.mobileBetsToggle) {
-  ui.mobileBetsToggle.addEventListener("click", () => {
-    const next = !document.body.classList.contains("mobile-bets-open");
-    setMobileBetsOpen(next);
-  });
-}
-if (ui.mobileBetsOverlay) {
-  ui.mobileBetsOverlay.addEventListener("click", () => setMobileBetsOpen(false));
-}
 if (ui.mobileBalanceToggle) {
   ui.mobileBalanceToggle.addEventListener("click", () => {
     const next = !document.body.classList.contains("mobile-balance-open");
-    setMobileBalanceOpen(next);
+    if (next) {
+      openMobileBalanceFor("deposit");
+    } else {
+      setMobileBalanceOpen(false);
+    }
+  });
+}
+if (ui.mobileWithdrawToggle) {
+  ui.mobileWithdrawToggle.addEventListener("click", () => {
+    openMobileBalanceFor("withdraw");
   });
 }
 if (ui.mobileBalanceOverlay) {
@@ -3227,6 +4986,36 @@ if (ui.musicToggle) {
 if (ui.growthApplyBtn) {
   ui.growthApplyBtn.addEventListener("click", () => {
     applyReferralCode();
+  });
+}
+if (ui.growthCopyCodeBtn) {
+  ui.growthCopyCodeBtn.addEventListener("click", () => {
+    handleCopyReferralCode();
+  });
+}
+if (ui.growthCopyLinkBtn) {
+  ui.growthCopyLinkBtn.addEventListener("click", () => {
+    handleCopyReferralLink();
+  });
+}
+if (ui.growthShareBtn) {
+  ui.growthShareBtn.addEventListener("click", () => {
+    handleShareReferralNative();
+  });
+}
+if (ui.growthShareWhatsappBtn) {
+  ui.growthShareWhatsappBtn.addEventListener("click", () => {
+    handleShareReferralPlatform("whatsapp");
+  });
+}
+if (ui.growthShareTelegramBtn) {
+  ui.growthShareTelegramBtn.addEventListener("click", () => {
+    handleShareReferralPlatform("telegram");
+  });
+}
+if (ui.growthShareXBtn) {
+  ui.growthShareXBtn.addEventListener("click", () => {
+    handleShareReferralPlatform("x");
   });
 }
 if (ui.growthApplyCode) {
@@ -3242,6 +5031,93 @@ if (ui.growthClaimBtn) {
     claimDailyReward();
   });
 }
+if (ui.growthBonusClaimBtn) {
+  ui.growthBonusClaimBtn.addEventListener("click", () => {
+    openReferralClaimModal();
+  });
+}
+if (ui.referralClaimCancel) {
+  ui.referralClaimCancel.addEventListener("click", () => {
+    closeReferralClaimModal();
+  });
+}
+if (ui.referralClaimConfirm) {
+  ui.referralClaimConfirm.addEventListener("click", () => {
+    confirmReferralClaimFromModal();
+  });
+}
+if (ui.referralClaimModal) {
+  ui.referralClaimModal.addEventListener("click", (ev) => {
+    if (ev.target === ui.referralClaimModal) closeReferralClaimModal();
+  });
+}
+if (ui.openCrashHistoryBtn) {
+  ui.openCrashHistoryBtn.addEventListener("click", () => {
+    openCrashHistoryModal();
+  });
+}
+if (ui.crashHistoryCloseBtn) {
+  ui.crashHistoryCloseBtn.addEventListener("click", () => {
+    closeCrashHistoryModal();
+  });
+}
+if (ui.crashHistoryLoadMoreBtn) {
+  ui.crashHistoryLoadMoreBtn.addEventListener("click", () => {
+    loadMoreCrashHistory();
+  });
+}
+if (ui.crashHistoryLatestBtn) {
+  ui.crashHistoryLatestBtn.addEventListener("click", () => {
+    if (ui.crashHistoryList) ui.crashHistoryList.scrollTop = 0;
+  });
+}
+if (ui.crashHistoryModal) {
+  ui.crashHistoryModal.addEventListener("click", (ev) => {
+    if (ev.target === ui.crashHistoryModal) closeCrashHistoryModal();
+  });
+}
+if (ui.growthRedeemBtn) {
+  ui.growthRedeemBtn.addEventListener("click", () => {
+    redeemGrowthPoints();
+  });
+}
+if (ui.growthRedeemPoints) {
+  ui.growthRedeemPoints.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      redeemGrowthPoints();
+    }
+  });
+}
+if (ui.feedbackSendBtn) {
+  ui.feedbackSendBtn.addEventListener("click", () => {
+    handleFeedbackSubmit();
+  });
+}
+if (ui.feedbackRefreshBtn) {
+  ui.feedbackRefreshBtn.addEventListener("click", () => {
+    fetchMySupportRequests({ silent: false });
+  });
+}
+if (ui.feedbackMessage) {
+  ui.feedbackMessage.addEventListener("keydown", (ev) => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
+      ev.preventDefault();
+      handleFeedbackSubmit();
+    }
+  });
+}
+if (ui.accountRestrictionReportBtn) {
+  ui.accountRestrictionReportBtn.addEventListener("click", () => {
+    const supportCard = ui.feedbackMessage?.closest(".support-card");
+    supportCard?.scrollIntoView({ behavior: lowPowerProfile ? "auto" : "smooth", block: "center" });
+    if (ui.feedbackMessage) ui.feedbackMessage.focus();
+    if (ui.feedbackStatus) {
+      ui.feedbackStatus.textContent = "Describe what happened. Support will review your request and update status below.";
+      ui.feedbackStatus.style.color = "#9ad9ff";
+    }
+  });
+}
 
 ui.houseEdge.addEventListener("change", () => {
   const parsed = Number(ui.houseEdge.value);
@@ -3255,28 +5131,49 @@ ui.verifyBtn.addEventListener("click", verifyPreviousRound);
 
 window.addEventListener("resize", () => {
   resizeCanvas();
-  if (isMobileViewport()) setAccountsOpen(false);
-  if (!isTinyMobileViewport()) setMobileBetsOpen(false);
-  if (!isMobileViewport()) setMobileBalanceOpen(false);
+  if (!isMobileViewport()) {
+    setMobileBalanceOpen(false);
+    setAccountsOpen(false);
+    setNotificationsOpen(false);
+  }
   refreshMobileControls();
 });
 window.addEventListener("keydown", (ev) => {
   if (ev.key !== "Escape") return;
-  if (document.body.classList.contains("withdraw-modal-result")) {
-    closeWithdrawModal();
+  if (document.body.classList.contains("crash-history-open")) {
+    closeCrashHistoryModal();
+    return;
+  }
+  if (document.body.classList.contains("referral-claim-open")) {
+    closeReferralClaimModal();
+    return;
+  }
+  if (document.body.classList.contains("withdraw-modal-open") && !document.body.classList.contains("withdraw-modal-loading")) {
+    const isConfirm = document.body.classList.contains("withdraw-modal-confirm");
+    closeWithdrawModal({ confirmed: isConfirm ? false : undefined });
     return;
   }
   document.body.classList.remove("login-open");
   setAccountsOpen(false);
-  setMobileBetsOpen(false);
   setMobileBalanceOpen(false);
+  setNotificationsOpen(false);
 });
 window.addEventListener("beforeunload", () => {
   if (rafId) cancelAnimationFrame(rafId);
   if (riskSyncTimer) clearTimeout(riskSyncTimer);
-  if (trustSyncTimer) clearTimeout(trustSyncTimer);
   stopAudioLoops();
 });
+
+if (ui.loginPasswordToggle) {
+  ui.loginPasswordToggle.addEventListener("click", () => {
+    togglePasswordVisibility(ui.loginPassword, ui.loginPasswordToggle, "password");
+  });
+}
+if (ui.loginConfirmPasswordToggle) {
+  ui.loginConfirmPasswordToggle.addEventListener("click", () => {
+    togglePasswordVisibility(ui.loginConfirmPassword, ui.loginConfirmPasswordToggle, "confirm password");
+  });
+}
 
 if (ui.loginForm) {
   ui.loginForm.addEventListener("submit", async (ev) => {
@@ -3328,30 +5225,12 @@ if (ui.loginForm) {
       const me = await apiJson("/api/auth/me");
       if (!me.authenticated || !me.user) throw new Error("Authentication failed");
 
-      state.currentUser = me.user.phone;
-      if (Number.isFinite(Number(me.wallet?.balance))) {
-        state.realBalance = Number(me.wallet.balance);
-      }
-      if (me.growth && typeof me.growth === "object") {
-        state.growth = {
-          ...state.growth,
-          ...me.growth,
-        };
-      }
-      if (state.gameMode === "real") state.balance = state.realBalance;
-
       if (ui.loginBtn) ui.loginBtn.disabled = false;
-      applyDefaultTransactionPhone(state.currentUser);
-      setAuthState(true);
-      setLoginStatus(`Welcome, ${state.currentUser}.`, "#8df4ba");
       setAuthMode("login");
       document.body.classList.remove("login-open");
-      if (state.gameMode !== "real") setGameMode("real", { silent: true });
-      startGameIfNeeded();
-      await loadWalletActivity();
-      await fetchGrowthProfile();
-      updateUi();
-      saveState();
+      await applyAuthMeSession(me, {
+        greeting: me?.blocked ? "" : `Welcome, ${me.user.phone}.`,
+      });
     } catch (err) {
       if (ui.loginBtn) ui.loginBtn.disabled = false;
       setLoginStatus(err.message || "Authentication failed.", "#ffb3b3");
@@ -3386,30 +5265,15 @@ if (ui.logoutBtn) {
 
 setAuthMode("login");
 renderGrowthProfile();
-renderTrustSnapshot();
 
 (async () => {
   try {
     const me = await apiJson("/api/auth/me");
     if (me.authenticated && me.user) {
-      state.currentUser = me.user.phone;
-      if (Number.isFinite(Number(me.wallet?.balance))) {
-        state.realBalance = Number(me.wallet.balance);
-      }
-      if (me.growth && typeof me.growth === "object") {
-        state.growth = {
-          ...state.growth,
-          ...me.growth,
-        };
-      }
-      applyDefaultTransactionPhone(state.currentUser);
-      setAuthState(true);
-      setLoginStatus(`Welcome back, ${state.currentUser}.`, "#8df4ba");
+      await applyAuthMeSession(me, {
+        greeting: me?.blocked ? "" : `Welcome back, ${me.user.phone}.`,
+      });
       document.body.classList.remove("login-open");
-      startGameIfNeeded();
-      setGameMode("real", { silent: true });
-      await loadWalletActivity();
-      await fetchGrowthProfile();
       return;
     }
   } catch {

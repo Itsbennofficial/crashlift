@@ -1,5 +1,5 @@
 [Unit]
-Description=SkyCrash Node Service
+Description=CrashLift Node Service
 After=network-online.target
 Wants=network-online.target
 
@@ -7,16 +7,16 @@ Wants=network-online.target
 Type=simple
 User=www-data
 Group=www-data
-WorkingDirectory=/opt/skyscrash
-EnvironmentFile=/opt/skyscrash/.env.production
-ExecStart=/usr/bin/node /opt/skyscrash/server.js
+WorkingDirectory=/opt/crashlift
+EnvironmentFile=/opt/crashlift/.env.production
+ExecStart=/usr/bin/node /opt/crashlift/server.js
 Restart=always
 RestartSec=3
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=true
-ReadWritePaths=/opt/skyscrash
+ReadWritePaths=/opt/crashlift
 
 [Install]
 WantedBy=multi-user.target

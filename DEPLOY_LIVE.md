@@ -23,10 +23,10 @@ sudo apt install -y nodejs
 
 ### Clone app
 ```bash
-sudo mkdir -p /opt/skyscrash
-sudo chown -R $USER:$USER /opt/skyscrash
-git clone <your-repo-url> /opt/skyscrash
-cd /opt/skyscrash
+sudo mkdir -p /opt/crashlift
+sudo chown -R $USER:$USER /opt/crashlift
+git clone <your-repo-url> /opt/crashlift
+cd /opt/crashlift
 npm ci --omit=dev
 ```
 
@@ -53,10 +53,10 @@ Minimum fields to change:
 
 ## 5. systemd service
 ```bash
-sudo cp ops/systemd/skyscrash.service /etc/systemd/system/skyscrash.service
+sudo cp ops/systemd/crashlift.service /etc/systemd/system/crashlift.service
 sudo systemctl daemon-reload
-sudo systemctl enable --now skyscrash
-sudo systemctl status skyscrash --no-pager
+sudo systemctl enable --now crashlift
+sudo systemctl status crashlift --no-pager
 ```
 
 ## 6. DuckDNS
@@ -98,7 +98,7 @@ sudo ufw status
 - Admin from non-allowed IP should return `403`
 - App service logs:
 ```bash
-sudo journalctl -u skyscrash -f
+sudo journalctl -u crashlift -f
 ```
 
 ## 10. M-Pesa later

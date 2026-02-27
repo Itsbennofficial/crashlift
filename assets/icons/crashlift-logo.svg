@@ -1,0 +1,28 @@
+<svg width="120" height="120" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="CrashLift logo">
+  <defs>
+    <linearGradient id="bg" x1="14" y1="14" x2="106" y2="106" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#11223A"/>
+      <stop offset="1" stop-color="#09121F"/>
+    </linearGradient>
+    <linearGradient id="trail" x1="18" y1="86" x2="90" y2="36" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#26F0A3"/>
+      <stop offset="1" stop-color="#43C8FF"/>
+    </linearGradient>
+    <linearGradient id="jet" x1="58" y1="48" x2="92" y2="26" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#EAF5FF"/>
+      <stop offset="1" stop-color="#7FE4FF"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="12" y="12" width="96" height="96" rx="22" fill="url(#bg)" stroke="#2B4F79" stroke-width="2"/>
+
+  <path d="M24 84L44 72L58 68L70 58L82 46L90 36" stroke="url(#trail)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24" cy="84" r="4" fill="#26F0A3"/>
+  <circle cx="90" cy="36" r="4" fill="#43C8FF"/>
+
+  <path d="M62 54L92 30L72 60L69 56L62 54Z" fill="url(#jet)"/>
+  <path d="M62 54L70 58L72 60L58 68L62 54Z" fill="#C8E6FF"/>
+
+  <path d="M30 34H38V40H34V50H30V34Z" fill="#7FCBFF"/>
+  <path d="M44 34H52V38H48V40H52V44H48V50H44V34Z" fill="#7FCBFF"/>
+</svg>

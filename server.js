@@ -40,9 +40,13 @@ const AUTH_COOKIE = "aviator_token";
 
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || "admin";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
+const ADMIN_WITHDRAW_LOCKED_PHONE_RAW = process.env.ADMIN_WITHDRAW_LOCKED_PHONE || "0701577917";
+const ADMIN_COMBINED_WITHDRAW_COOLDOWN_MS = Math.max(0, Number(process.env.ADMIN_COMBINED_WITHDRAW_COOLDOWN_MS) || 45_000);
 const ADMIN_MAX_FAILURES = Number(process.env.ADMIN_MAX_FAILURES) || 8;
 const ADMIN_LOCK_MS = Number(process.env.ADMIN_LOCK_MS) || 10 * 60 * 1000;
 const ADMIN_WINDOW_MS = Number(process.env.ADMIN_WINDOW_MS) || 15 * 60 * 1000;
+const ADMIN_AUTH_COOKIE = process.env.ADMIN_AUTH_COOKIE || "aviator_admin_token";
+const ADMIN_SESSION_TTL_MS = Math.max(5 * 60 * 1000, Number(process.env.ADMIN_SESSION_TTL_MS) || 12 * 60 * 60 * 1000);
 const ADMIN_IP_ALLOWLIST = (process.env.ADMIN_IP_ALLOWLIST || "")
   .split(",")
   .map((x) => x.trim())
@@ -60,7 +64,14 @@ const CRASH_PAUSE_MS = 2200;
 const GROWTH_RATE = 0.085;
 const MIN_DEPOSIT_KES = 50;
 const MIN_WITHDRAW_KES = 50;
-const WITHDRAW_TAX_RATE = 0.05;
+const WITHDRAW_TAX_RATE = 0.07;
+const PROFIT_PROTECTION_RATIO = clamp(Number(process.env.PROFIT_PROTECTION_RATIO) || 0.24, 0, 0.95);
+const BONUS_WAGER_MULTIPLIER = Math.max(1, Number(process.env.BONUS_WAGER_MULTIPLIER) || 3);
+const BONUS_EXPIRY_DAYS = Math.max(1, Number(process.env.BONUS_EXPIRY_DAYS) || 30);
+const REFERRAL_DEPOSIT_BONUS_ENABLED = String(process.env.REFERRAL_DEPOSIT_BONUS_ENABLED || "true").toLowerCase() !== "false";
+const REFERRAL_DEPOSIT_BONUS_RATE = clamp(Number(process.env.REFERRAL_DEPOSIT_BONUS_RATE) || 0.10, 0, 1);
+const REFERRAL_DEPOSIT_BONUS_MAX_DEPOSITS = Math.max(1, Number(process.env.REFERRAL_DEPOSIT_BONUS_MAX_DEPOSITS) || 10);
+const REFERRAL_DEPOSIT_BONUS_STREAK_POINTS = Math.max(0, Number(process.env.REFERRAL_DEPOSIT_BONUS_STREAK_POINTS) || 5);
 const OWNER_INCOME_SWEEP_INTERVAL_MS = 10 * 60 * 1000;
 const OWNER_INCOME_SWEEP_RATE = 0.06;
 const GROWTH_DAILY_BASE_POINTS = 5;
@@ -70,6 +81,33 @@ const GROWTH_FIRST_DEPOSIT_DAILY_POINTS = 4;
 const GROWTH_REFERRAL_REFERRER_POINTS = 12;
 const GROWTH_REFERRAL_REFEREE_POINTS = 8;
 const GROWTH_REFERRAL_QUALIFY_MIN_DEPOSIT = 50;
+const GROWTH_REDEEM_POINTS_PER_KES = Math.max(1, Number(process.env.GROWTH_REDEEM_POINTS_PER_KES) || 5);
+const GROWTH_REDEEM_MIN_POINTS = Math.max(GROWTH_REDEEM_POINTS_PER_KES, Number(process.env.GROWTH_REDEEM_MIN_POINTS) || 50);
+const ADAPTIVE_MARGIN_ENABLED = String(process.env.ADAPTIVE_MARGIN_ENABLED || "true").toLowerCase() !== "false";
+const ADAPTIVE_MARGIN_WINDOW_MINUTES = Math.max(5, Number(process.env.ADAPTIVE_MARGIN_WINDOW_MINUTES) || 15);
+const ADAPTIVE_MARGIN_MIN_WAGERED = Math.max(500, Number(process.env.ADAPTIVE_MARGIN_MIN_WAGERED) || 12000);
+const ADAPTIVE_MARGIN_TARGET_MIN = clamp(Number(process.env.ADAPTIVE_MARGIN_TARGET_MIN) || 0.05, 0.01, 0.4);
+const ADAPTIVE_MARGIN_TARGET_MAX = clamp(Number(process.env.ADAPTIVE_MARGIN_TARGET_MAX) || 0.12, 0.02, 0.5);
+const ADAPTIVE_MARGIN_DEADBAND = clamp(Number(process.env.ADAPTIVE_MARGIN_DEADBAND) || 0.015, 0, 0.12);
+const ADAPTIVE_MARGIN_STRENGTH = clamp(Number(process.env.ADAPTIVE_MARGIN_STRENGTH) || 0.7, 0.05, 3);
+const ADAPTIVE_CAP_MAX_TIGHTEN = clamp(Number(process.env.ADAPTIVE_CAP_MAX_TIGHTEN) || 0.08, 0.01, 0.35);
+const ADAPTIVE_CAP_MAX_LOOSEN = clamp(Number(process.env.ADAPTIVE_CAP_MAX_LOOSEN) || 0.06, 0.01, 0.35);
+const TX_TIMEOUT_MS = Math.max(2000, Number(process.env.TX_TIMEOUT_MS) || 8000);
+const TX_LOCK_WAIT_SECONDS = Math.max(1, Math.min(10, Number(process.env.TX_LOCK_WAIT_SECONDS) || 3));
+const ONLINE_WINDOW_MS = Math.max(20_000, Number(process.env.ONLINE_WINDOW_MS) || 90_000);
+const ONLINE_STALE_MS = Math.max(ONLINE_WINDOW_MS * 4, 10 * 60 * 1000);
+const ROUND_ENGINE_TICK_MS = Math.max(120, Number(process.env.ROUND_ENGINE_TICK_MS) || 200);
+const OWNER_SWEEP_TICK_MS = Math.max(10_000, Number(process.env.OWNER_SWEEP_TICK_MS) || 60_000);
+const ACCOUNT_STATE_ACTIVE = "active";
+const ACCOUNT_STATE_REVIEW = "review";
+const ACCOUNT_STATE_TEMP_BAN = "temp_ban";
+const ACCOUNT_STATE_PERM_BAN = "perm_ban";
+const ACCOUNT_STATE_VALUES = new Set([
+  ACCOUNT_STATE_ACTIVE,
+  ACCOUNT_STATE_REVIEW,
+  ACCOUNT_STATE_TEMP_BAN,
+  ACCOUNT_STATE_PERM_BAN,
+]);
 
 const FIXED_CRASH_POINTS = require("./crash-values.json");
 if (!Array.isArray(FIXED_CRASH_POINTS) || FIXED_CRASH_POINTS.length === 0) {
@@ -90,14 +128,39 @@ const mimeTypes = {
   ".ogg": "audio/ogg",
 };
 
+function staticCacheControlFor(ext) {
+  if (ext === ".html") return "no-store";
+  if (ext === ".css" || ext === ".js") return "public, max-age=300, must-revalidate";
+  if (ext === ".png" || ext === ".jpg" || ext === ".jpeg" || ext === ".svg" || ext === ".mp3" || ext === ".wav" || ext === ".ogg") {
+    return "public, max-age=2592000, immutable";
+  }
+  return "public, max-age=300, must-revalidate";
+}
+
 let pool;
 const adminAuthAttempts = new Map();
+const activeAdminSessions = new Map();
+const activeBetRequests = new Set();
+const activeUserSessions = new Map();
+const publicRateLimitBuckets = new Map();
 const roundEngine = {
   current: null,
   busy: false,
 };
-const ROUND_ENGINE_DB_LOCK = "skyscrash_round_engine_lock";
+const ROUND_ENGINE_DB_LOCK = "crashlift_round_engine_lock";
 let ownerIncomeSweepBusy = false;
+let adminCombinedWithdrawLastAt = 0;
+const PUBLIC_RATE_LIMIT_POLICIES = {
+  "POST:/api/auth/signup": { windowMs: 10 * 60 * 1000, max: 12, keyMode: "ip" },
+  "POST:/api/auth/login": { windowMs: 10 * 60 * 1000, max: 30, keyMode: "ip" },
+  "POST:/api/game/bet": { windowMs: 10 * 1000, max: 80, keyMode: "user_or_ip" },
+  "POST:/api/game/cancel-bet": { windowMs: 10 * 1000, max: 80, keyMode: "user_or_ip" },
+  "POST:/api/game/cashout": { windowMs: 10 * 1000, max: 120, keyMode: "user_or_ip" },
+  "POST:/api/wallet/deposit": { windowMs: 10 * 60 * 1000, max: 24, keyMode: "user_or_ip" },
+  "POST:/api/wallet/withdraw": { windowMs: 10 * 60 * 1000, max: 12, keyMode: "user_or_ip" },
+  "POST:/api/feedback": { windowMs: 10 * 60 * 1000, max: 20, keyMode: "user_or_ip" },
+  "GET:/api/game/state": { windowMs: 10 * 1000, max: 240, keyMode: "user_or_ip" },
+};
 
 function nowMs() {
   return Date.now();
@@ -114,6 +177,34 @@ function clamp(value, min, max) {
 
 function round2(value) {
   return Number(asNumber(value).toFixed(2));
+}
+
+const MPESA_SEND_MONEY_TARIFF = [
+  { min: 1, max: 49, fee: 0 },
+  { min: 50, max: 100, fee: 0 },
+  { min: 101, max: 500, fee: 7 },
+  { min: 501, max: 1000, fee: 13 },
+  { min: 1001, max: 1500, fee: 23 },
+  { min: 1501, max: 2500, fee: 33 },
+  { min: 2501, max: 3500, fee: 53 },
+  { min: 3501, max: 5000, fee: 57 },
+  { min: 5001, max: 7500, fee: 78 },
+  { min: 7501, max: 10000, fee: 90 },
+  { min: 10001, max: 15000, fee: 100 },
+  { min: 15001, max: 20000, fee: 105 },
+  { min: 20001, max: 35000, fee: 108 },
+  { min: 35001, max: 50000, fee: 108 },
+  { min: 50001, max: 250000, fee: 108 },
+];
+
+function computeMpesaSendMoneyFee(amount) {
+  const n = round2(asNumber(amount, 0));
+  if (n <= 0) return 0;
+  for (const band of MPESA_SEND_MONEY_TARIFF) {
+    if (n >= band.min && n <= band.max) return round2(band.fee);
+  }
+  if (n > 250000) return 108;
+  return 0;
 }
 
 function formatLocalYmd(dateObj) {
@@ -161,7 +252,9 @@ function computeHousePayoutBudget(houseRow) {
   const bankroll = asNumber(houseRow?.bankroll, 0);
   const totalProfit = asNumber(houseRow?.total_profit, 0);
   const bankrollBudget = Math.max(0, round2(bankroll - HOUSE_BANKROLL_FLOOR));
-  const profitBudget = Math.max(0, round2(totalProfit));
+  const protectionPeak = Math.max(0, round2(asNumber(houseRow?.profit_protection_peak, Math.max(0, totalProfit))));
+  const protectedFloor = round2(protectionPeak * PROFIT_PROTECTION_RATIO);
+  const profitBudget = Math.max(0, round2(totalProfit - protectedFloor));
   return round2(Math.min(bankrollBudget, profitBudget));
 }
 
@@ -170,6 +263,136 @@ function normalizePhone(raw) {
   if (/^0[17]\d{8}$/.test(digits)) return `254${digits.slice(1)}`;
   if (/^254[17]\d{8}$/.test(digits)) return digits;
   return null;
+}
+
+const ADMIN_WITHDRAW_LOCKED_PHONE = normalizePhone(ADMIN_WITHDRAW_LOCKED_PHONE_RAW);
+if (!ADMIN_WITHDRAW_LOCKED_PHONE) {
+  throw new Error("Invalid ADMIN_WITHDRAW_LOCKED_PHONE value; expected 07XXXXXXXX/01XXXXXXXX/254...");
+}
+
+function computeProfitProtectionPeak(currentPeak, nextTotalProfit) {
+  return round2(Math.max(
+    0,
+    asNumber(currentPeak, 0),
+    asNumber(nextTotalProfit, 0)
+  ));
+}
+
+function normalizeAccountState(raw) {
+  const value = String(raw || "").trim().toLowerCase();
+  return ACCOUNT_STATE_VALUES.has(value) ? value : ACCOUNT_STATE_ACTIVE;
+}
+
+function sanitizeAccountStateNote(raw) {
+  const text = String(raw || "").trim().replace(/\s+/g, " ");
+  return text ? text.slice(0, 255) : null;
+}
+
+function formatUtcDateTime(value) {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(date.getUTCDate()).padStart(2, "0");
+  const hh = String(date.getUTCHours()).padStart(2, "0");
+  const mm = String(date.getUTCMinutes()).padStart(2, "0");
+  return `${y}-${m}-${d} ${hh}:${mm} UTC`;
+}
+
+function buildAccountStateBlock(row) {
+  const state = normalizeAccountState(row?.state);
+  const note = sanitizeAccountStateNote(row?.note);
+  const untilAtMs = row?.untilAt ? new Date(row.untilAt).getTime() : null;
+  const changedAtMs = row?.changedAt ? new Date(row.changedAt).getTime() : null;
+  if (state === ACCOUNT_STATE_ACTIVE) return null;
+
+  let code = "ACCOUNT_RESTRICTED";
+  let error = "Account access is currently restricted. Please contact support.";
+  if (state === ACCOUNT_STATE_REVIEW) {
+    code = "ACCOUNT_REVIEW";
+    error = note
+      ? `Account is under review: ${note}`
+      : "Account is under review. Please contact support.";
+  } else if (state === ACCOUNT_STATE_TEMP_BAN) {
+    code = "ACCOUNT_TEMP_BAN";
+    const untilText = formatUtcDateTime(untilAtMs);
+    if (untilText && note) error = `Account is temporarily suspended until ${untilText}: ${note}`;
+    else if (untilText) error = `Account is temporarily suspended until ${untilText}.`;
+    else if (note) error = `Account is temporarily suspended: ${note}`;
+    else error = "Account is temporarily suspended. Please contact support.";
+  } else if (state === ACCOUNT_STATE_PERM_BAN) {
+    code = "ACCOUNT_PERM_BAN";
+    error = note
+      ? `Account is permanently suspended: ${note}`
+      : "Account is permanently suspended. Please contact support.";
+  }
+
+  return {
+    allowed: false,
+    state,
+    code,
+    error,
+    details: {
+      state,
+      note,
+      untilAt: Number.isFinite(untilAtMs) ? untilAtMs : null,
+      changedAt: Number.isFinite(changedAtMs) ? changedAtMs : null,
+      changedBy: row?.changedBy ? String(row.changedBy) : null,
+    },
+  };
+}
+
+async function getUserAccountStateWithConn(conn, userId, opts = {}) {
+  const uid = Number(userId);
+  if (!Number.isInteger(uid) || uid <= 0) return null;
+  const forUpdate = opts.forUpdate === true;
+  const autoLiftExpired = opts.autoLiftExpired !== false;
+  const lock = forUpdate ? " FOR UPDATE" : "";
+  const [rows] = await conn.query(
+    `SELECT id, phone, account_state, account_state_note, account_state_until, account_state_changed_at, account_state_changed_by
+     FROM users
+     WHERE id = ?
+     LIMIT 1${lock}`,
+    [uid]
+  );
+  if (!rows.length) return null;
+  const row = rows[0];
+  let state = normalizeAccountState(row.account_state);
+  let note = sanitizeAccountStateNote(row.account_state_note);
+  let untilAt = row.account_state_until ? new Date(row.account_state_until) : null;
+  let changedAt = row.account_state_changed_at ? new Date(row.account_state_changed_at) : null;
+  let changedBy = row.account_state_changed_by || null;
+
+  if (autoLiftExpired && state === ACCOUNT_STATE_TEMP_BAN && untilAt && Number.isFinite(untilAt.getTime()) && untilAt.getTime() <= nowMs()) {
+    const liftedAt = new Date();
+    await conn.query(
+      `UPDATE users
+       SET account_state = ?, account_state_note = NULL, account_state_until = NULL,
+           account_state_changed_at = ?, account_state_changed_by = ?
+       WHERE id = ?`,
+      [ACCOUNT_STATE_ACTIVE, liftedAt, "system:auto-lift", uid]
+    );
+    state = ACCOUNT_STATE_ACTIVE;
+    note = null;
+    untilAt = null;
+    changedAt = liftedAt;
+    changedBy = "system:auto-lift";
+  }
+
+  return {
+    id: Number(row.id),
+    phone: String(row.phone || ""),
+    state,
+    note,
+    untilAt,
+    changedAt,
+    changedBy: changedBy ? String(changedBy) : null,
+  };
+}
+
+async function getUserAccountState(userId, opts = {}) {
+  return getUserAccountStateWithConn(pool, userId, opts);
 }
 
 function hashPassword(password) {
@@ -220,6 +443,119 @@ function clearAuthCookie(req, res) {
   res.setHeader("Set-Cookie", parts.join("; "));
 }
 
+function setAdminAuthCookie(req, res, token) {
+  const parts = [`${ADMIN_AUTH_COOKIE}=${encodeURIComponent(token)}`, "Path=/", "HttpOnly", "SameSite=Strict"];
+  const secureCookie = req.socket?.encrypted || FORCE_HTTPS;
+  if (secureCookie) parts.push("Secure");
+  parts.push(`Max-Age=${Math.max(60, Math.floor(ADMIN_SESSION_TTL_MS / 1000))}`);
+  res.setHeader("Set-Cookie", parts.join("; "));
+}
+
+function clearAdminAuthCookie(req, res) {
+  const parts = [`${ADMIN_AUTH_COOKIE}=`, "Path=/", "HttpOnly", "SameSite=Strict", "Max-Age=0"];
+  const secureCookie = req.socket?.encrypted || FORCE_HTTPS;
+  if (secureCookie) parts.push("Secure");
+  res.setHeader("Set-Cookie", parts.join("; "));
+}
+
+function cleanupActiveAdminSessions(now = nowMs()) {
+  for (const [token, session] of activeAdminSessions.entries()) {
+    const lastSeenAt = Number(session?.lastSeenAt || 0);
+    if (!Number.isFinite(lastSeenAt) || now - lastSeenAt > ADMIN_SESSION_TTL_MS) {
+      activeAdminSessions.delete(token);
+    }
+  }
+}
+
+function createAdminSession(req) {
+  const now = nowMs();
+  cleanupActiveAdminSessions(now);
+  const token = crypto.randomBytes(32).toString("base64url");
+  const ua = String(req.headers["user-agent"] || "");
+  const uaHash = ua ? crypto.createHash("sha256").update(ua).digest("hex").slice(0, 64) : "";
+  activeAdminSessions.set(token, {
+    createdAt: now,
+    lastSeenAt: now,
+    ip: normalizeIp(getClientIp(req)),
+    uaHash,
+  });
+  return token;
+}
+
+function getAdminSession(req) {
+  const cookies = parseCookies(req);
+  const token = String(cookies[ADMIN_AUTH_COOKIE] || "").trim();
+  if (!token) return null;
+  const now = nowMs();
+  const session = activeAdminSessions.get(token);
+  if (!session) return null;
+  if (now - Number(session.lastSeenAt || 0) > ADMIN_SESSION_TTL_MS) {
+    activeAdminSessions.delete(token);
+    return null;
+  }
+
+  const reqIp = normalizeIp(getClientIp(req));
+  if (session.ip && reqIp && session.ip !== reqIp) {
+    activeAdminSessions.delete(token);
+    return null;
+  }
+
+  const reqUa = String(req.headers["user-agent"] || "");
+  const reqUaHash = reqUa ? crypto.createHash("sha256").update(reqUa).digest("hex").slice(0, 64) : "";
+  if (session.uaHash && reqUaHash && session.uaHash !== reqUaHash) {
+    activeAdminSessions.delete(token);
+    return null;
+  }
+
+  session.lastSeenAt = now;
+  activeAdminSessions.set(token, session);
+  if (Math.random() < 0.01) cleanupActiveAdminSessions(now);
+  return { token, ...session };
+}
+
+function invalidateAdminSession(req) {
+  const cookies = parseCookies(req);
+  const token = String(cookies[ADMIN_AUTH_COOKIE] || "").trim();
+  if (!token) return;
+  activeAdminSessions.delete(token);
+}
+
+function cleanupActiveUserSessions(now = nowMs()) {
+  for (const [uid, session] of activeUserSessions.entries()) {
+    const lastSeen = Number(session?.lastSeenAt || 0);
+    if (!Number.isFinite(lastSeen) || now - lastSeen > ONLINE_STALE_MS) {
+      activeUserSessions.delete(uid);
+    }
+  }
+}
+
+function touchUserSession(userId, phone) {
+  const uid = Number(userId);
+  if (!Number.isInteger(uid) || uid <= 0) return;
+  const now = nowMs();
+  const prev = activeUserSessions.get(uid);
+  if (prev && now - Number(prev.lastSeenAt || 0) < 5000) return;
+  activeUserSessions.set(uid, {
+    lastSeenAt: now,
+    phone: String(phone || ""),
+  });
+  if (activeUserSessions.size > 20000 || (activeUserSessions.size > 0 && Math.random() < 0.01)) {
+    cleanupActiveUserSessions(now);
+  }
+}
+
+function getOnlineUserIds(now = nowMs()) {
+  cleanupActiveUserSessions(now);
+  const ids = new Set();
+  for (const [uid, session] of activeUserSessions.entries()) {
+    const lastSeen = Number(session?.lastSeenAt || 0);
+    if (Number.isFinite(lastSeen) && now - lastSeen <= ONLINE_WINDOW_MS) {
+      ids.add(uid);
+    }
+  }
+  return ids;
+}
+
 function parseJwtUser(req) {
   const cookies = parseCookies(req);
   const token = cookies[AUTH_COOKIE];
@@ -227,6 +563,7 @@ function parseJwtUser(req) {
   try {
     const payload = jwt.verify(token, JWT_SECRET);
     if (!payload || !Number.isInteger(payload.uid) || typeof payload.phone !== "string") return null;
+    touchUserSession(payload.uid, payload.phone);
     return { id: payload.uid, phone: payload.phone };
   } catch {
     return null;
@@ -278,6 +615,59 @@ function isAdminIpAllowed(req) {
     if (normalizedRule.includes("/")) return isIpInCidr(ip, normalizedRule);
     return ip === normalizedRule;
   });
+}
+
+function cleanupPublicRateLimitBuckets(now = nowMs()) {
+  for (const [bucketKey, bucket] of publicRateLimitBuckets.entries()) {
+    if (!bucket || !Number.isFinite(bucket.resetAt) || now >= bucket.resetAt + 120_000) {
+      publicRateLimitBuckets.delete(bucketKey);
+    }
+  }
+}
+
+function getPublicRateLimitKey(req, policy, pathname) {
+  const ip = normalizeIp(getClientIp(req));
+  const mode = policy?.keyMode || "ip";
+  if (mode === "user_or_ip") {
+    const auth = parseJwtUser(req);
+    if (auth && Number.isInteger(auth.id) && auth.id > 0) {
+      return `${pathname}:u:${auth.id}`;
+    }
+  }
+  return `${pathname}:ip:${ip}`;
+}
+
+function checkPublicRateLimit(req, res, pathname) {
+  const policyKey = `${String(req.method || "GET").toUpperCase()}:${pathname}`;
+  const policy = PUBLIC_RATE_LIMIT_POLICIES[policyKey];
+  if (!policy) return true;
+
+  const now = nowMs();
+  if (publicRateLimitBuckets.size > 80_000 || (publicRateLimitBuckets.size > 0 && Math.random() < 0.01)) {
+    cleanupPublicRateLimitBuckets(now);
+  }
+  const bucketKey = getPublicRateLimitKey(req, policy, pathname);
+  const existing = publicRateLimitBuckets.get(bucketKey);
+  let bucket = existing;
+
+  if (!bucket || now >= bucket.resetAt) {
+    bucket = {
+      count: 0,
+      resetAt: now + Math.max(500, Number(policy.windowMs) || 1_000),
+    };
+  }
+
+  bucket.count += 1;
+  publicRateLimitBuckets.set(bucketKey, bucket);
+  if (bucket.count <= Number(policy.max || 1)) return true;
+
+  const retryAfterSec = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+  res.setHeader("Retry-After", String(retryAfterSec));
+  json(res, 429, {
+    error: "Too many requests. Please wait and retry.",
+    retryAfterSec,
+  });
+  return false;
 }
 
 function timingSafeEqualText(a, b) {
@@ -399,20 +789,40 @@ async function initDatabase() {
       id BIGINT PRIMARY KEY AUTO_INCREMENT,
       phone VARCHAR(32) NOT NULL UNIQUE,
       password_hash VARCHAR(255) NOT NULL,
+      signup_ip VARCHAR(64) NULL,
+      signup_ua_hash VARCHAR(64) NULL,
+      account_state ENUM('active','review','temp_ban','perm_ban') NOT NULL DEFAULT 'active',
+      account_state_note VARCHAR(255) NULL,
+      account_state_until DATETIME(3) NULL,
+      account_state_changed_at DATETIME(3) NULL,
+      account_state_changed_by VARCHAR(64) NULL,
       created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
       updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
     ) ENGINE=InnoDB;
   `);
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_ip VARCHAR(64) NULL");
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS signup_ua_hash VARCHAR(64) NULL");
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS account_state ENUM('active','review','temp_ban','perm_ban') NOT NULL DEFAULT 'active'");
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS account_state_note VARCHAR(255) NULL");
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS account_state_until DATETIME(3) NULL");
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS account_state_changed_at DATETIME(3) NULL");
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS account_state_changed_by VARCHAR(64) NULL");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS wallets (
       user_id BIGINT PRIMARY KEY,
       balance DECIMAL(18,2) NOT NULL DEFAULT 0,
+      bonus_balance DECIMAL(18,2) NOT NULL DEFAULT 0,
+      bonus_rollover_remaining DECIMAL(18,2) NOT NULL DEFAULT 0,
       CHECK (balance >= 0),
+      CHECK (bonus_balance >= 0),
+      CHECK (bonus_rollover_remaining >= 0),
       updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
       CONSTRAINT fk_wallet_user FOREIGN KEY (user_id) REFERENCES users(id)
     ) ENGINE=InnoDB;
   `);
+  await pool.query("ALTER TABLE wallets ADD COLUMN IF NOT EXISTS bonus_balance DECIMAL(18,2) NOT NULL DEFAULT 0");
+  await pool.query("ALTER TABLE wallets ADD COLUMN IF NOT EXISTS bonus_rollover_remaining DECIMAL(18,2) NOT NULL DEFAULT 0");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS growth_users (
@@ -468,6 +878,13 @@ async function initDatabase() {
       daily_max_loss_cap DECIMAL(18,2) NOT NULL DEFAULT 25000.00,
       owner_income_balance DECIMAL(18,2) NOT NULL DEFAULT 0.00,
       owner_income_withdrawn DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+      bonus_vault_balance DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+      bonus_vault_withdrawn DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+      referral_deposit_bonus_enabled TINYINT(1) NOT NULL DEFAULT 1,
+      referral_deposit_bonus_rate DECIMAL(8,4) NOT NULL DEFAULT 0.1000,
+      referral_deposit_bonus_max_deposits INT NOT NULL DEFAULT 10,
+      bonus_wager_multiplier DECIMAL(8,2) NOT NULL DEFAULT 3.00,
+      bonus_expiry_days INT NOT NULL DEFAULT 30,
       owner_last_sweep_at DATETIME(3) NULL,
       betting_paused TINYINT(1) NOT NULL DEFAULT 0,
       pause_reason VARCHAR(255) NULL,
@@ -476,6 +893,7 @@ async function initDatabase() {
       total_wagered DECIMAL(18,2) NOT NULL DEFAULT 0,
       total_payout DECIMAL(18,2) NOT NULL DEFAULT 0,
       total_profit DECIMAL(18,2) NOT NULL DEFAULT 0,
+      profit_protection_peak DECIMAL(18,2) NOT NULL DEFAULT 0,
       updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
     ) ENGINE=InnoDB;
   `);
@@ -484,16 +902,25 @@ async function initDatabase() {
   await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS daily_max_loss_cap DECIMAL(18,2) NOT NULL DEFAULT 25000.00");
   await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS owner_income_balance DECIMAL(18,2) NOT NULL DEFAULT 0.00");
   await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS owner_income_withdrawn DECIMAL(18,2) NOT NULL DEFAULT 0.00");
+  await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS bonus_vault_balance DECIMAL(18,2) NOT NULL DEFAULT 0.00");
+  await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS bonus_vault_withdrawn DECIMAL(18,2) NOT NULL DEFAULT 0.00");
+  await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS referral_deposit_bonus_enabled TINYINT(1) NOT NULL DEFAULT 1");
+  await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS referral_deposit_bonus_rate DECIMAL(8,4) NOT NULL DEFAULT 0.1000");
+  await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS referral_deposit_bonus_max_deposits INT NOT NULL DEFAULT 10");
+  await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS bonus_wager_multiplier DECIMAL(8,2) NOT NULL DEFAULT 3.00");
+  await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS bonus_expiry_days INT NOT NULL DEFAULT 30");
   await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS owner_last_sweep_at DATETIME(3) NULL");
   await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS betting_paused TINYINT(1) NOT NULL DEFAULT 0");
   await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS pause_reason VARCHAR(255) NULL");
   await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS pause_manual_only TINYINT(1) NOT NULL DEFAULT 0");
   await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS daily_loss_override_until DATETIME NULL");
+  await pool.query("ALTER TABLE house_state ADD COLUMN IF NOT EXISTS profit_protection_peak DECIMAL(18,2) NOT NULL DEFAULT 0");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS rounds (
       id BIGINT PRIMARY KEY AUTO_INCREMENT,
       nonce BIGINT NOT NULL UNIQUE,
+      crash_cap DECIMAL(8,2) NOT NULL,
       crash_point DECIMAL(8,2) NOT NULL,
       status ENUM('waiting','running','crashed') NOT NULL,
       wait_starts_at DATETIME(3) NOT NULL,
@@ -506,6 +933,8 @@ async function initDatabase() {
       created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
     ) ENGINE=InnoDB;
   `);
+  await pool.query("ALTER TABLE rounds ADD COLUMN IF NOT EXISTS crash_cap DECIMAL(8,2) NOT NULL DEFAULT 1.00");
+  await pool.query("UPDATE rounds SET crash_cap = crash_point WHERE crash_cap IS NULL OR crash_cap <= 0");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS bets (
@@ -514,6 +943,8 @@ async function initDatabase() {
       user_id BIGINT NOT NULL,
       amount DECIMAL(18,2) NOT NULL,
       CHECK (amount > 0),
+      cash_amount_used DECIMAL(18,2) NOT NULL DEFAULT 0,
+      bonus_amount_used DECIMAL(18,2) NOT NULL DEFAULT 0,
       auto_cashout DECIMAL(8,2) NULL,
       potential_payout DECIMAL(18,2) NOT NULL,
       CHECK (potential_payout >= 0),
@@ -528,6 +959,8 @@ async function initDatabase() {
       INDEX idx_bets_user_status (user_id, status)
     ) ENGINE=InnoDB;
   `);
+  await pool.query("ALTER TABLE bets ADD COLUMN IF NOT EXISTS cash_amount_used DECIMAL(18,2) NOT NULL DEFAULT 0");
+  await pool.query("ALTER TABLE bets ADD COLUMN IF NOT EXISTS bonus_amount_used DECIMAL(18,2) NOT NULL DEFAULT 0");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS wallet_ledger (
@@ -556,14 +989,113 @@ async function initDatabase() {
       INDEX idx_owner_income_ledger_time (created_at)
     ) ENGINE=InnoDB;
   `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS bonus_vault_ledger (
+      id BIGINT PRIMARY KEY AUTO_INCREMENT,
+      direction ENUM('credit','debit') NOT NULL,
+      amount DECIMAL(18,2) NOT NULL,
+      balance_after DECIMAL(18,2) NOT NULL,
+      note VARCHAR(255) NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      INDEX idx_bonus_vault_ledger_time (created_at)
+    ) ENGINE=InnoDB;
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS feedback_messages (
+      id BIGINT PRIMARY KEY AUTO_INCREMENT,
+      user_id BIGINT NULL,
+      phone VARCHAR(32) NULL,
+      category VARCHAR(32) NOT NULL DEFAULT 'general',
+      message TEXT NOT NULL,
+      status ENUM('open','resolved') NOT NULL DEFAULT 'open',
+      admin_note VARCHAR(255) NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      resolved_at DATETIME(3) NULL,
+      CONSTRAINT fk_feedback_user FOREIGN KEY (user_id) REFERENCES users(id),
+      INDEX idx_feedback_status_created (status, created_at),
+      INDEX idx_feedback_user_created (user_id, created_at)
+    ) ENGINE=InnoDB;
+  `);
+  await pool.query("ALTER TABLE feedback_messages ADD COLUMN IF NOT EXISTS user_id BIGINT NULL");
+  await pool.query("ALTER TABLE feedback_messages ADD COLUMN IF NOT EXISTS phone VARCHAR(32) NULL");
+  await pool.query("ALTER TABLE feedback_messages ADD COLUMN IF NOT EXISTS category VARCHAR(32) NOT NULL DEFAULT 'general'");
+  await pool.query("ALTER TABLE feedback_messages ADD COLUMN IF NOT EXISTS status ENUM('open','resolved') NOT NULL DEFAULT 'open'");
+  await pool.query("ALTER TABLE feedback_messages ADD COLUMN IF NOT EXISTS admin_note VARCHAR(255) NULL");
+  await pool.query("ALTER TABLE feedback_messages ADD COLUMN IF NOT EXISTS resolved_at DATETIME(3) NULL");
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS referral_deposit_bonus (
+      id BIGINT PRIMARY KEY AUTO_INCREMENT,
+      referrer_user_id BIGINT NOT NULL,
+      referred_user_id BIGINT NOT NULL,
+      deposit_ref_id VARCHAR(64) NOT NULL UNIQUE,
+      deposit_amount DECIMAL(18,2) NOT NULL,
+      bonus_amount DECIMAL(18,2) NOT NULL,
+      status ENUM('active','claimed','expired') NOT NULL DEFAULT 'active',
+      claimed_at DATETIME(3) NULL,
+      expires_at DATETIME(3) NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      CONSTRAINT fk_ref_dep_bonus_referrer FOREIGN KEY (referrer_user_id) REFERENCES users(id),
+      CONSTRAINT fk_ref_dep_bonus_referred FOREIGN KEY (referred_user_id) REFERENCES users(id),
+      INDEX idx_ref_dep_bonus_referrer_status (referrer_user_id, status, created_at),
+      INDEX idx_ref_dep_bonus_referred_created (referred_user_id, created_at)
+    ) ENGINE=InnoDB;
+  `);
+  await pool.query("ALTER TABLE referral_deposit_bonus ADD COLUMN IF NOT EXISTS claimed_at DATETIME(3) NULL");
+  try {
+    await pool.query(
+      "ALTER TABLE referral_deposit_bonus MODIFY COLUMN status ENUM('active','claimed','expired') NOT NULL DEFAULT 'active'"
+    );
+  } catch {
+    // Keep startup resilient on older DB variants; existing enum values still function.
+  }
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS notifications (
+      id BIGINT PRIMARY KEY AUTO_INCREMENT,
+      scope ENUM('all','user') NOT NULL,
+      target_user_id BIGINT NULL,
+      title VARCHAR(120) NOT NULL,
+      message TEXT NOT NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      CONSTRAINT fk_notifications_target_user FOREIGN KEY (target_user_id) REFERENCES users(id),
+      INDEX idx_notifications_scope_time (scope, created_at),
+      INDEX idx_notifications_user_time (target_user_id, created_at)
+    ) ENGINE=InnoDB;
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS notification_reads (
+      notification_id BIGINT NOT NULL,
+      user_id BIGINT NOT NULL,
+      read_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      PRIMARY KEY (notification_id, user_id),
+      CONSTRAINT fk_notification_reads_notification FOREIGN KEY (notification_id) REFERENCES notifications(id),
+      CONSTRAINT fk_notification_reads_user FOREIGN KEY (user_id) REFERENCES users(id),
+      INDEX idx_notification_reads_user_time (user_id, read_at)
+    ) ENGINE=InnoDB;
+  `);
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS admin_audit_log (
+      id BIGINT PRIMARY KEY AUTO_INCREMENT,
+      actor VARCHAR(64) NOT NULL,
+      action VARCHAR(64) NOT NULL,
+      target_type VARCHAR(32) NULL,
+      target_id VARCHAR(64) NULL,
+      details TEXT NULL,
+      ip VARCHAR(64) NULL,
+      created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+      INDEX idx_admin_audit_time (created_at),
+      INDEX idx_admin_audit_action_time (action, created_at)
+    ) ENGINE=InnoDB;
+  `);
 
   await pool.query(`
     INSERT INTO house_state (
       id, bankroll, reserve_ratio, target_margin, round_liability_ratio, single_bet_ratio, user_round_multiplier,
       margin_floor_percent, liquidity_floor_amount, daily_max_loss_cap, owner_income_balance, owner_income_withdrawn, owner_last_sweep_at,
       betting_paused, pause_reason, pause_manual_only, daily_loss_override_until,
-      total_wagered, total_payout, total_profit
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 0, NULL, 0, NULL, 0, 0, 0)
+      total_wagered, total_payout, total_profit, profit_protection_peak
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, 0, NULL, 0, NULL, 0, 0, 0, 0)
     ON DUPLICATE KEY UPDATE
       reserve_ratio = VALUES(reserve_ratio),
       target_margin = VALUES(target_margin),
@@ -602,6 +1134,11 @@ async function initDatabase() {
     "UPDATE house_state SET owner_last_sweep_at = COALESCE(owner_last_sweep_at, ?) WHERE id = 1",
     [new Date()]
   );
+  await pool.query(
+    `UPDATE house_state
+     SET profit_protection_peak = GREATEST(COALESCE(profit_protection_peak, 0), GREATEST(COALESCE(total_profit, 0), 0))
+     WHERE id = 1`
+  );
 
   const [missingGrowthUsers] = await pool.query(
     `SELECT u.id
@@ -620,8 +1157,14 @@ async function initDatabase() {
 async function withTransaction(fn) {
   const conn = await pool.getConnection();
   try {
+    await conn.query("SET SESSION innodb_lock_wait_timeout = ?", [TX_LOCK_WAIT_SECONDS]);
     await conn.beginTransaction();
-    const result = await fn(conn);
+    const timeoutErr = new Error("Request took too long, please retry");
+    timeoutErr.code = "TX_TIMEOUT";
+    const result = await Promise.race([
+      fn(conn),
+      new Promise((_, reject) => setTimeout(() => reject(timeoutErr), TX_TIMEOUT_MS)),
+    ]);
     await conn.commit();
     return result;
   } catch (err) {
@@ -714,13 +1257,58 @@ async function resolveLiveRiskCrash(conn, roundRow, houseRow) {
 }
 
 async function resolveCrashPointForRoundStart(conn, roundRow, houseRow) {
-  const capCrashPoint = Math.max(1, round2(asNumber(roundRow.crash_point, 1)));
+  const capCrashPoint = Math.max(1, round2(asNumber(roundRow.crash_cap, asNumber(roundRow.crash_point, 1))));
   const [bets] = await conn.query(
     "SELECT amount, auto_cashout FROM bets WHERE round_id = ? AND status = 'placed' FOR UPDATE",
     [roundRow.id]
   );
   const payoutBudget = computeHousePayoutBudget(houseRow);
-  return resolveCrashPointWithinBudget(bets, capCrashPoint, payoutBudget);
+  const adaptiveCap = await computeAdaptiveCrashCap(conn, capCrashPoint, houseRow);
+  return {
+    crashCap: adaptiveCap,
+    resolvedCrashPoint: resolveCrashPointWithinBudget(bets, adaptiveCap, payoutBudget),
+  };
+}
+
+async function computeAdaptiveCrashCap(conn, baseCapCrashPoint, houseRow) {
+  const baseCap = Math.max(1, round2(asNumber(baseCapCrashPoint, 1)));
+  if (!ADAPTIVE_MARGIN_ENABLED || baseCap <= 1.01) return baseCap;
+
+  const windowStart = new Date(nowMs() - ADAPTIVE_MARGIN_WINDOW_MINUTES * 60 * 1000);
+  const [[windowRow]] = await conn.query(
+    `SELECT
+      COALESCE(SUM(amount),0) AS totalWagered,
+      COALESCE(SUM(payout),0) AS totalPayout
+     FROM bets
+     WHERE settled_at >= ?
+       AND status IN ('cashed','lost')`,
+    [windowStart]
+  );
+
+  const totalWagered = asNumber(windowRow?.totalWagered, 0);
+  const totalPayout = asNumber(windowRow?.totalPayout, 0);
+
+  // Do not "chase missed time": if volume is small, keep default cap unchanged.
+  if (totalWagered < ADAPTIVE_MARGIN_MIN_WAGERED) return baseCap;
+
+  const realizedMargin = totalWagered > 0 ? (totalWagered - totalPayout) / totalWagered : 0;
+  const baseTarget = clamp(asNumber(houseRow?.target_margin, TARGET_MARGIN), ADAPTIVE_MARGIN_TARGET_MIN, ADAPTIVE_MARGIN_TARGET_MAX);
+  const low = baseTarget - ADAPTIVE_MARGIN_DEADBAND;
+  const high = baseTarget + ADAPTIVE_MARGIN_DEADBAND;
+
+  let factor = 1;
+  if (realizedMargin < low) {
+    const gap = low - realizedMargin;
+    const tighten = clamp(gap * ADAPTIVE_MARGIN_STRENGTH, 0, ADAPTIVE_CAP_MAX_TIGHTEN);
+    factor = 1 - tighten;
+  } else if (realizedMargin > high) {
+    const gap = realizedMargin - high;
+    const loosen = clamp(gap * ADAPTIVE_MARGIN_STRENGTH * 0.55, 0, ADAPTIVE_CAP_MAX_LOOSEN);
+    factor = 1 + loosen;
+  }
+
+  const adjusted = round2(baseCap * factor);
+  return clamp(adjusted, 1, Math.max(1, round2(baseCap * (1 + ADAPTIVE_CAP_MAX_LOOSEN))));
 }
 
 function getCurrentMultiplier(round, atMs = nowMs()) {
@@ -745,6 +1333,7 @@ function parseDbRound(row) {
   return {
     id: Number(row.id),
     nonce: Number(row.nonce),
+    crashCap: asNumber(row.crash_cap, asNumber(row.crash_point, 1)),
     crashPoint: asNumber(row.crash_point, 1),
     status: row.status,
     waitStartsAtMs: waitMs,
@@ -781,18 +1370,20 @@ async function getOpenLiability(conn, { forUpdate = false } = {}) {
 }
 
 async function createWaitingRound(conn, nonce) {
-  const crashPoint = crashPointFromNonce(nonce);
+  const crashCap = crashPointFromNonce(nonce);
+  const crashPoint = crashCap;
   const waitStartsAt = new Date(nowMs() + WAITING_MS);
   try {
     const [result] = await conn.query(
-      `INSERT INTO rounds (nonce, crash_point, status, wait_starts_at, total_wagered, projected_payout, settled_payout)
-       VALUES (?, ?, 'waiting', ?, 0, 0, 0)`,
-      [nonce, crashPoint, waitStartsAt]
+      `INSERT INTO rounds (nonce, crash_cap, crash_point, status, wait_starts_at, total_wagered, projected_payout, settled_payout)
+       VALUES (?, ?, ?, 'waiting', ?, 0, 0, 0)`,
+      [nonce, crashCap, crashPoint, waitStartsAt]
     );
 
     return {
       id: Number(result.insertId),
       nonce,
+      crashCap,
       crashPoint,
       status: "waiting",
       waitStartsAtMs: waitStartsAt.getTime(),
@@ -841,8 +1432,10 @@ async function markRoundRunning(round) {
     if (!roundRow) return { kind: "missing" };
     if (roundRow.status !== "waiting") return { kind: "stale", row: parseDbRound(roundRow) };
 
-    const [[houseRow]] = await conn.query("SELECT bankroll, total_profit FROM house_state WHERE id = 1 FOR UPDATE");
-    const resolvedCrashPoint = await resolveCrashPointForRoundStart(conn, roundRow, houseRow);
+    const [[houseRow]] = await conn.query(
+      "SELECT bankroll, total_profit, profit_protection_peak, target_margin FROM house_state WHERE id = 1 FOR UPDATE"
+    );
+    const { crashCap, resolvedCrashPoint } = await resolveCrashPointForRoundStart(conn, roundRow, houseRow);
 
     const runStartsAtMs = nowMs();
     const runStartsAt = new Date(runStartsAtMs);
@@ -852,11 +1445,11 @@ async function markRoundRunning(round) {
     const crashAt = new Date(crashAtMs);
 
     await conn.query(
-      "UPDATE rounds SET status = 'running', crash_point = ?, run_starts_at = ?, crash_at = ? WHERE id = ? AND status = 'waiting'",
-      [resolvedCrashPoint, runStartsAt, crashAt, round.id]
+      "UPDATE rounds SET status = 'running', crash_cap = ?, crash_point = ?, run_starts_at = ?, crash_at = ? WHERE id = ? AND status = 'waiting'",
+      [crashCap, resolvedCrashPoint, runStartsAt, crashAt, round.id]
     );
 
-    return { kind: "started", resolvedCrashPoint, runStartsAtMs, crashAtMs };
+    return { kind: "started", crashCap, resolvedCrashPoint, runStartsAtMs, crashAtMs };
   });
 
   if (result.kind === "stale" && result.row) {
@@ -867,6 +1460,7 @@ async function markRoundRunning(round) {
 
   roundEngine.current = {
     ...round,
+    crashCap: result.crashCap,
     crashPoint: result.resolvedCrashPoint,
     status: "running",
     runStartsAtMs: result.runStartsAtMs,
@@ -898,11 +1492,11 @@ async function settleRoundAndCrash(round) {
         const payout = round2(amount * auto);
         totalSettledPayout += payout;
 
-        const [[wallet]] = await conn.query("SELECT balance FROM wallets WHERE user_id = ? FOR UPDATE", [bet.user_id]);
-        const newWalletBalance = round2(asNumber(wallet.balance) + payout);
-        await conn.query("UPDATE wallets SET balance = ? WHERE user_id = ?", [newWalletBalance, bet.user_id]);
+        const payoutOut = await applyBetPayoutWithBonusWithConn(conn, bet.user_id, bet, payout);
 
-        const [[house]] = await conn.query("SELECT bankroll, total_payout, total_profit FROM house_state WHERE id = 1 FOR UPDATE");
+        const [[house]] = await conn.query(
+          "SELECT bankroll, total_payout, total_profit, profit_protection_peak FROM house_state WHERE id = 1 FOR UPDATE"
+        );
         const newHouseBankroll = round2(asNumber(house.bankroll) - payout);
         const newTotalProfit = round2(asNumber(house.total_profit) - payout);
         if (newHouseBankroll < HOUSE_BANKROLL_FLOOR) {
@@ -913,9 +1507,12 @@ async function settleRoundAndCrash(round) {
           continue;
         }
         const newTotalPayout = round2(asNumber(house.total_payout) + payout);
+        const newProfitProtectionPeak = computeProfitProtectionPeak(house.profit_protection_peak, newTotalProfit);
         await conn.query(
-          "UPDATE house_state SET bankroll = ?, total_payout = ?, total_profit = ? WHERE id = 1",
-          [newHouseBankroll, newTotalPayout, newTotalProfit]
+          `UPDATE house_state
+           SET bankroll = ?, total_payout = ?, total_profit = ?, profit_protection_peak = ?
+           WHERE id = 1`,
+          [newHouseBankroll, newTotalPayout, newTotalProfit, newProfitProtectionPeak]
         );
 
         await conn.query(
@@ -928,7 +1525,15 @@ async function settleRoundAndCrash(round) {
         await conn.query(
           `INSERT INTO wallet_ledger (user_id, actor, direction, amount, balance_after, ref_type, ref_id, note)
            VALUES (?, 'user', 'credit', ?, ?, 'bet_cashout', ?, ?)`,
-          [bet.user_id, payout, newWalletBalance, String(bet.id), `Auto cashout @ ${round2(auto)}x`]
+          [
+            bet.user_id,
+            payoutOut.cashCredit,
+            payoutOut.cashBalance,
+            String(bet.id),
+            payoutOut.bonusCredit > 0
+              ? `Auto cashout @ ${round2(auto)}x (cash ${payoutOut.cashCredit}, bonus ${payoutOut.bonusCredit})`
+              : `Auto cashout @ ${round2(auto)}x`,
+          ]
         );
 
         await conn.query(
@@ -1013,7 +1618,9 @@ async function maybeAdvanceRound() {
         const forceResult = await withTransaction(async (conn) => {
           const [[roundRow]] = await conn.query("SELECT * FROM rounds WHERE id = ? FOR UPDATE", [current.id]);
           if (!roundRow || roundRow.status !== "running") return null;
-          const [[houseRow]] = await conn.query("SELECT bankroll, total_profit FROM house_state WHERE id = 1 FOR UPDATE");
+          const [[houseRow]] = await conn.query(
+            "SELECT bankroll, total_profit, profit_protection_peak FROM house_state WHERE id = 1 FOR UPDATE"
+          );
           return resolveLiveRiskCrash(conn, roundRow, houseRow);
         });
 
@@ -1056,7 +1663,10 @@ async function maybeSweepOwnerIncome(opts = {}) {
   try {
     return await withTransaction(async (conn) => {
       const [[house]] = await conn.query(
-        "SELECT bankroll, total_profit, owner_income_balance, owner_income_withdrawn, owner_last_sweep_at FROM house_state WHERE id = 1 FOR UPDATE"
+        `SELECT bankroll, total_profit, profit_protection_peak, owner_income_balance, owner_income_withdrawn, owner_last_sweep_at
+         FROM house_state
+         WHERE id = 1
+         FOR UPDATE`
       );
       if (!house) return null;
 
@@ -1089,12 +1699,13 @@ async function maybeSweepOwnerIncome(opts = {}) {
         const newBankroll = round2(bankroll - sweepAmount);
         const newTotalProfit = round2(totalProfit - sweepAmount);
         const newOwnerIncomeBalance = round2(ownerIncomeBalance + sweepAmount);
+        const newProfitProtectionPeak = computeProfitProtectionPeak(house.profit_protection_peak, newTotalProfit);
 
         await conn.query(
           `UPDATE house_state
-           SET bankroll = ?, total_profit = ?, owner_income_balance = ?, owner_last_sweep_at = ?
+           SET bankroll = ?, total_profit = ?, profit_protection_peak = ?, owner_income_balance = ?, owner_last_sweep_at = ?
            WHERE id = 1`,
-          [newBankroll, newTotalProfit, newOwnerIncomeBalance, sweepAt]
+          [newBankroll, newTotalProfit, newProfitProtectionPeak, newOwnerIncomeBalance, sweepAt]
         );
         await conn.query(
           `INSERT INTO owner_income_ledger (direction, amount, balance_after, note)
@@ -1272,6 +1883,233 @@ async function maybeApplyReferralQualificationWithConn(conn, userId, depositAmou
   return true;
 }
 
+async function expireReferralDepositBonusesWithConn(conn) {
+  const [expiredRows] = await conn.query(
+    `SELECT referrer_user_id, COALESCE(SUM(bonus_amount),0) AS totalBonus
+     FROM referral_deposit_bonus
+     WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at <= NOW(3)
+     GROUP BY referrer_user_id`
+  );
+  await conn.query(
+    `UPDATE referral_deposit_bonus
+     SET status = 'expired'
+     WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at <= NOW(3)`
+  );
+  for (const row of expiredRows) {
+    const userId = Number(row.referrer_user_id);
+    const expiredAmount = round2(asNumber(row.totalBonus, 0));
+    if (!Number.isInteger(userId) || userId <= 0 || expiredAmount <= 0) continue;
+    const [[wallet]] = await conn.query(
+      "SELECT bonus_balance, bonus_rollover_remaining FROM wallets WHERE user_id = ? FOR UPDATE",
+      [userId]
+    );
+    if (!wallet) continue;
+    const oldBonus = round2(asNumber(wallet.bonus_balance, 0));
+    const oldRollover = round2(asNumber(wallet.bonus_rollover_remaining, 0));
+    const deduction = Math.min(oldBonus, expiredAmount);
+    const newBonus = round2(Math.max(0, oldBonus - deduction));
+    const newRollover = round2(Math.max(0, oldRollover - expiredAmount * BONUS_WAGER_MULTIPLIER));
+    if (deduction > 0 || newRollover !== oldRollover) {
+      await conn.query(
+        "UPDATE wallets SET bonus_balance = ?, bonus_rollover_remaining = ? WHERE user_id = ?",
+        [newBonus, newRollover, userId]
+      );
+    }
+  }
+}
+
+async function insertUserNotificationWithConn(conn, { scope = "user", targetUserId = null, title = "", message = "" } = {}) {
+  const safeScope = scope === "all" ? "all" : "user";
+  const safeTitle = String(title || "").trim().slice(0, 120);
+  const safeMessage = String(message || "").trim().slice(0, 2000);
+  if (!safeTitle || !safeMessage) return null;
+  let targetId = null;
+  if (safeScope === "user") {
+    const uid = Number(targetUserId);
+    if (!Number.isInteger(uid) || uid <= 0) return null;
+    targetId = uid;
+  }
+  const [out] = await conn.query(
+    `INSERT INTO notifications (scope, target_user_id, title, message, created_at)
+     VALUES (?, ?, ?, ?, ?)`,
+    [safeScope, targetId, safeTitle, safeMessage, new Date()]
+  );
+  return Number(out?.insertId || 0) || null;
+}
+
+function stringifyAuditDetails(details) {
+  if (details === null || details === undefined) return null;
+  if (typeof details === "string") {
+    const clean = details.trim();
+    return clean ? clean.slice(0, 4000) : null;
+  }
+  try {
+    return JSON.stringify(details).slice(0, 4000);
+  } catch {
+    return String(details).slice(0, 4000);
+  }
+}
+
+function parseAuditDetails(raw) {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw !== "string") return raw;
+  const text = raw.trim();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+async function insertAdminAudit(event = {}) {
+  try {
+    if (!pool) return;
+    const actor = String(event.actor || `admin:${ADMIN_USERNAME}`).slice(0, 64);
+    const action = String(event.action || "unknown").slice(0, 64);
+    const targetType = event.targetType === null || event.targetType === undefined
+      ? null
+      : String(event.targetType).slice(0, 32);
+    const targetId = event.targetId === null || event.targetId === undefined
+      ? null
+      : String(event.targetId).slice(0, 64);
+    const details = stringifyAuditDetails(event.details);
+    const ip = event.ip === null || event.ip === undefined ? null : String(event.ip).slice(0, 64);
+    await pool.query(
+      `INSERT INTO admin_audit_log (actor, action, target_type, target_id, details, ip, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [actor, action, targetType, targetId, details, ip, new Date()]
+    );
+  } catch (err) {
+    console.warn("Admin audit insert skipped:", err?.message || err);
+  }
+}
+
+async function maybeAccrueReferralDepositBonusWithConn(conn, referredUserId, depositAmount, depositRefId) {
+  if (!REFERRAL_DEPOSIT_BONUS_ENABLED || REFERRAL_DEPOSIT_BONUS_RATE <= 0) return { accrued: false };
+  const referredId = Number(referredUserId);
+  if (!Number.isInteger(referredId) || referredId <= 0) return { accrued: false };
+
+  const [[house]] = await conn.query(
+    `SELECT referral_deposit_bonus_enabled, referral_deposit_bonus_rate, referral_deposit_bonus_max_deposits,
+            bonus_wager_multiplier, bonus_expiry_days
+     FROM house_state WHERE id = 1 FOR UPDATE`
+  );
+  const enabled = Number(house?.referral_deposit_bonus_enabled || 0) === 1;
+  const rate = clamp(asNumber(house?.referral_deposit_bonus_rate, REFERRAL_DEPOSIT_BONUS_RATE), 0, 1);
+  const maxDeposits = Math.max(1, Math.floor(asNumber(house?.referral_deposit_bonus_max_deposits, REFERRAL_DEPOSIT_BONUS_MAX_DEPOSITS)));
+  const wagerMultiplier = Math.max(1, asNumber(house?.bonus_wager_multiplier, BONUS_WAGER_MULTIPLIER));
+  const expiryDays = Math.max(1, Math.floor(asNumber(house?.bonus_expiry_days, BONUS_EXPIRY_DAYS)));
+  if (!enabled || rate <= 0) return { accrued: false };
+
+  const referredGrowth = await getGrowthUserWithConn(conn, referredId, { forUpdate: true });
+  const referrerId = Number(referredGrowth?.referred_by_user_id || 0);
+  if (!Number.isInteger(referrerId) || referrerId <= 0 || referrerId === referredId) return { accrued: false };
+
+  const [[countRow]] = await conn.query(
+    "SELECT COUNT(*) AS count FROM referral_deposit_bonus WHERE referred_user_id = ? FOR UPDATE",
+    [referredId]
+  );
+  const priorCount = Number(countRow?.count || 0);
+  if (priorCount >= maxDeposits) return { accrued: false };
+
+  const deposit = round2(asNumber(depositAmount, 0));
+  const bonus = round2(deposit * rate);
+  if (bonus <= 0) return { accrued: false };
+
+  const expiresAt = new Date(nowMs() + expiryDays * 24 * 60 * 60 * 1000);
+  await conn.query(
+    `INSERT INTO referral_deposit_bonus
+     (referrer_user_id, referred_user_id, deposit_ref_id, deposit_amount, bonus_amount, status, expires_at)
+     VALUES (?, ?, ?, ?, ?, 'active', ?)`,
+    [referrerId, referredId, String(depositRefId || `dep-${referredId}-${Date.now()}`).slice(0, 64), deposit, bonus, expiresAt]
+  );
+
+  if (REFERRAL_DEPOSIT_BONUS_STREAK_POINTS > 0) {
+    await addGrowthPointsWithConn(conn, referrerId, "referral_deposit_bonus_streak", REFERRAL_DEPOSIT_BONUS_STREAK_POINTS, {
+      referredUserId: referredId,
+      depositAmount: deposit,
+      bonusAmount: bonus,
+      sequence: priorCount + 1,
+      max: maxDeposits,
+    });
+  }
+  await conn.query(
+    `INSERT INTO growth_events (user_id, event_type, points, meta)
+     VALUES (?, 'referral_deposit_bonus_credit', 0, ?)`,
+    [
+      referrerId,
+      JSON.stringify({
+        referredUserId: referredId,
+        depositAmount: deposit,
+        bonusAmount: bonus,
+        sequence: priorCount + 1,
+        max: maxDeposits,
+        wagerMultiplier,
+        claimRequired: true,
+        expiresAt: expiresAt.getTime(),
+      }).slice(0, 2000),
+    ]
+  );
+  await insertUserNotificationWithConn(conn, {
+    scope: "user",
+    targetUserId: referrerId,
+    title: "Referral bonus ready to claim",
+    message:
+      `A referral deposited KES ${deposit.toFixed(2)}. ` +
+      `You unlocked KES ${bonus.toFixed(2)} claimable bonus (${priorCount + 1}/${maxDeposits} eligible deposits).`,
+  });
+  return {
+    accrued: true,
+    referrerId,
+    referredId,
+    bonusAmount: bonus,
+    sequence: priorCount + 1,
+    maxDeposits,
+    streakPointsAwarded: REFERRAL_DEPOSIT_BONUS_STREAK_POINTS,
+    wagerMultiplier,
+  };
+}
+
+async function getReferralDepositBonusSummaryWithConn(conn, referrerUserId, limit = 20) {
+  const uid = Number(referrerUserId);
+  if (!Number.isInteger(uid) || uid <= 0) {
+    return { activeAmount: 0, activeCount: 0, history: [] };
+  }
+  await expireReferralDepositBonusesWithConn(conn);
+  const safeLimit = clamp(Number(limit) || 20, 1, 100);
+  const [[activeRow]] = await conn.query(
+    `SELECT COALESCE(SUM(bonus_amount),0) AS activeAmount, COUNT(*) AS activeCount
+     FROM referral_deposit_bonus
+     WHERE referrer_user_id = ? AND status = 'active'`,
+    [uid]
+  );
+  const [historyRows] = await conn.query(
+    `SELECT b.id, b.referred_user_id, b.deposit_amount, b.bonus_amount, b.status, b.created_at, b.claimed_at, b.expires_at, u.phone
+     FROM referral_deposit_bonus b
+     LEFT JOIN users u ON u.id = b.referred_user_id
+     WHERE b.referrer_user_id = ?
+     ORDER BY b.id DESC
+     LIMIT ?`,
+    [uid, safeLimit]
+  );
+  return {
+    activeAmount: round2(asNumber(activeRow?.activeAmount, 0)),
+    activeCount: Number(activeRow?.activeCount || 0),
+    history: historyRows.map((row) => ({
+      id: Number(row.id),
+      referredUserId: Number(row.referred_user_id),
+      referredUser: maskPhoneForBoard(row.phone),
+      depositAmount: round2(asNumber(row.deposit_amount, 0)),
+      bonusAmount: round2(asNumber(row.bonus_amount, 0)),
+      status: String(row.status || "active"),
+      createdAt: new Date(row.created_at).getTime(),
+      claimedAt: row.claimed_at ? new Date(row.claimed_at).getTime() : null,
+      expiresAt: row.expires_at ? new Date(row.expires_at).getTime() : null,
+    })),
+  };
+}
+
 async function computeRiskLimits(conn, roundRow, houseRow, userId) {
   const bankroll = asNumber(houseRow.bankroll, 0);
   const reserveRatio = clamp(asNumber(houseRow.reserve_ratio, RESERVE_RATIO), 0.1, 0.95);
@@ -1346,9 +2184,54 @@ function betPotentialPayout(amount, autoCashout, crashPoint) {
   return round2(amount * auto);
 }
 
+async function applyBetPayoutWithBonusWithConn(conn, userId, betRow, payout) {
+  const uid = Number(userId);
+  const totalPayout = round2(asNumber(payout, 0));
+  const betAmount = round2(asNumber(betRow?.amount, 0));
+  const bonusUsed = round2(asNumber(betRow?.bonus_amount_used, 0));
+  const cashUsed = round2(Math.max(0, betAmount - bonusUsed));
+
+  const [[wallet]] = await conn.query(
+    "SELECT balance, bonus_balance, bonus_rollover_remaining FROM wallets WHERE user_id = ? FOR UPDATE",
+    [uid]
+  );
+  if (!wallet) {
+    const err = new Error("Wallet not found");
+    err.code = "WALLET_NOT_FOUND";
+    throw err;
+  }
+
+  let cashCredit = totalPayout;
+  let bonusCredit = 0;
+  if (bonusUsed > 0) {
+    const profit = round2(Math.max(0, totalPayout - betAmount));
+    const rolloverRemaining = round2(asNumber(wallet.bonus_rollover_remaining, 0));
+    const profitToCash = rolloverRemaining <= 0 ? profit : 0;
+    const profitToBonus = round2(Math.max(0, profit - profitToCash));
+    cashCredit = round2(cashUsed + profitToCash);
+    bonusCredit = round2(bonusUsed + profitToBonus);
+  }
+
+  const newCashBalance = round2(asNumber(wallet.balance, 0) + cashCredit);
+  const newBonusBalance = round2(asNumber(wallet.bonus_balance, 0) + bonusCredit);
+  await conn.query(
+    "UPDATE wallets SET balance = ?, bonus_balance = ? WHERE user_id = ?",
+    [newCashBalance, newBonusBalance, uid]
+  );
+
+  return {
+    cashCredit,
+    bonusCredit,
+    cashBalance: newCashBalance,
+    bonusBalance: newBonusBalance,
+  };
+}
+
 async function getAuthUserWithWallet(userId) {
   const [rows] = await pool.query(
-    `SELECT u.id, u.phone, COALESCE(w.balance, 0) AS balance
+    `SELECT u.id, u.phone, COALESCE(w.balance, 0) AS balance,
+            COALESCE(w.bonus_balance, 0) AS bonus_balance,
+            COALESCE(w.bonus_rollover_remaining, 0) AS bonus_rollover_remaining
      FROM users u
      LEFT JOIN wallets w ON w.user_id = u.id
      WHERE u.id = ?
@@ -1367,12 +2250,49 @@ function requireUser(req, res) {
   return user;
 }
 
+async function requireActiveUser(req, res, opts = {}) {
+  const allowRestricted = opts.allowRestricted === true;
+  const clearCookieOnRestriction = opts.clearCookieOnRestriction === true;
+  const user = requireUser(req, res);
+  if (!user) return null;
+  if (allowRestricted) return user;
+
+  try {
+    const accountState = await getUserAccountState(user.id, { autoLiftExpired: true });
+    if (!accountState) {
+      clearAuthCookie(req, res);
+      json(res, 401, { error: "Authentication required" });
+      return null;
+    }
+    const block = buildAccountStateBlock(accountState);
+    if (block) {
+      activeUserSessions.delete(Number(user.id));
+      if (clearCookieOnRestriction) clearAuthCookie(req, res);
+      json(res, 403, {
+        error: block.error,
+        code: block.code,
+        account: block.details,
+      });
+      return null;
+    }
+    return user;
+  } catch (err) {
+    json(res, 503, { error: err.message || "Account check unavailable" });
+    return null;
+  }
+}
+
 async function handleAuthSignup(req, res) {
   try {
     const body = await readJsonBody(req);
     const phone = normalizePhone(body.phone);
     const password = String(body.password || "").trim();
     const referralCodeRaw = String(body.referralCode || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const signupIp = String(getClientIp(req) || "").slice(0, 64) || null;
+    const uaRaw = String(req.headers["user-agent"] || "");
+    const signupUaHash = uaRaw
+      ? crypto.createHash("sha256").update(uaRaw).digest("hex").slice(0, 64)
+      : null;
 
     if (!phone) {
       json(res, 400, { error: "Invalid phone number" });
@@ -1393,17 +2313,29 @@ async function handleAuthSignup(req, res) {
         throw err;
       }
 
-      const [insertUser] = await conn.query("INSERT INTO users (phone, password_hash) VALUES (?, ?)", [phone, passwordHash]);
+      const [insertUser] = await conn.query(
+        "INSERT INTO users (phone, password_hash, signup_ip, signup_ua_hash) VALUES (?, ?, ?, ?)",
+        [phone, passwordHash, signupIp, signupUaHash]
+      );
       const userId = Number(insertUser.insertId);
       await conn.query("INSERT INTO wallets (user_id, balance) VALUES (?, 0)", [userId]);
       const growth = await ensureGrowthUserWithConn(conn, userId);
       let referralApplied = false;
       if (growth && referralCodeRaw) {
         const [refRows] = await conn.query(
-          "SELECT user_id FROM growth_users WHERE referral_code = ? LIMIT 1",
+          `SELECT g.user_id, u.signup_ip, u.signup_ua_hash
+           FROM growth_users g
+           JOIN users u ON u.id = g.user_id
+           WHERE g.referral_code = ?
+           LIMIT 1`,
           [referralCodeRaw]
         );
         if (refRows.length && Number(refRows[0].user_id) !== userId) {
+          const sameIp = signupIp && String(refRows[0].signup_ip || "") === signupIp;
+          const sameUa = signupUaHash && String(refRows[0].signup_ua_hash || "") === signupUaHash;
+          if (sameIp || sameUa) {
+            referralApplied = false;
+          } else {
           const referrerId = Number(refRows[0].user_id);
           await conn.query(
             `UPDATE growth_users
@@ -1416,6 +2348,7 @@ async function handleAuthSignup(req, res) {
             [referrerId]
           );
           referralApplied = true;
+          }
         }
       }
       return {
@@ -1439,6 +2372,8 @@ async function handleAuthSignup(req, res) {
       },
       wallet: {
         balance: 0,
+        bonusBalance: 0,
+        bonusRolloverRemaining: 0,
       },
     });
   } catch (err) {
@@ -1462,7 +2397,11 @@ async function handleAuthLogin(req, res) {
     }
 
     const [rows] = await pool.query(
-      `SELECT u.id, u.phone, u.password_hash, COALESCE(w.balance, 0) AS balance
+      `SELECT u.id, u.phone, u.password_hash,
+              u.account_state, u.account_state_note, u.account_state_until, u.account_state_changed_at, u.account_state_changed_by,
+              COALESCE(w.balance, 0) AS balance,
+              COALESCE(w.bonus_balance, 0) AS bonus_balance,
+              COALESCE(w.bonus_rollover_remaining, 0) AS bonus_rollover_remaining
        FROM users u
        LEFT JOIN wallets w ON w.user_id = u.id
        WHERE u.phone = ?
@@ -1482,12 +2421,42 @@ async function handleAuthLogin(req, res) {
       return;
     }
 
+    const token = signUserToken({ id: Number(user.id), phone: user.phone });
+    setAuthCookie(req, res, token);
+
+    const accountState = await getUserAccountState(Number(user.id), { autoLiftExpired: true });
+    const accountBlock = buildAccountStateBlock(accountState);
+    if (accountBlock) {
+      json(res, 200, {
+        ok: true,
+        user: {
+          id: Number(user.id),
+          phone: user.phone,
+        },
+        wallet: {
+          balance: asNumber(user.balance, 0),
+          bonusBalance: asNumber(user.bonus_balance, 0),
+          bonusRolloverRemaining: asNumber(user.bonus_rollover_remaining, 0),
+        },
+        blocked: {
+          code: accountBlock.code,
+          message: accountBlock.error,
+          account: accountBlock.details,
+        },
+        account: {
+          state: accountState?.state || accountBlock.details.state,
+          note: accountState?.note || accountBlock.details.note || null,
+          untilAt: accountState?.untilAt ? accountState.untilAt.getTime() : accountBlock.details.untilAt || null,
+          changedAt: accountState?.changedAt ? accountState.changedAt.getTime() : accountBlock.details.changedAt || null,
+          changedBy: accountState?.changedBy || accountBlock.details.changedBy || null,
+        },
+      });
+      return;
+    }
+
     await withTransaction(async (conn) => {
       await ensureGrowthUserWithConn(conn, Number(user.id));
     });
-
-    const token = signUserToken({ id: Number(user.id), phone: user.phone });
-    setAuthCookie(req, res, token);
 
     json(res, 200, {
       ok: true,
@@ -1497,6 +2466,8 @@ async function handleAuthLogin(req, res) {
       },
       wallet: {
         balance: asNumber(user.balance, 0),
+        bonusBalance: asNumber(user.bonus_balance, 0),
+        bonusRolloverRemaining: asNumber(user.bonus_rollover_remaining, 0),
       },
     });
   } catch (err) {
@@ -1523,6 +2494,42 @@ async function handleAuthMe(req, res) {
     return;
   }
 
+  const accountState = await getUserAccountState(Number(hydrated.id), { autoLiftExpired: true });
+  if (!accountState) {
+    clearAuthCookie(req, res);
+    activeUserSessions.delete(Number(user.id));
+    json(res, 200, { authenticated: false });
+    return;
+  }
+  const accountBlock = buildAccountStateBlock(accountState);
+  if (accountBlock) {
+    json(res, 200, {
+      authenticated: true,
+      user: {
+        id: Number(hydrated.id),
+        phone: hydrated.phone,
+      },
+      wallet: {
+        balance: asNumber(hydrated.balance, 0),
+        bonusBalance: asNumber(hydrated.bonus_balance, 0),
+        bonusRolloverRemaining: asNumber(hydrated.bonus_rollover_remaining, 0),
+      },
+      account: {
+        state: accountState.state,
+        note: accountState.note,
+        untilAt: accountState.untilAt ? accountState.untilAt.getTime() : null,
+        changedAt: accountState.changedAt ? accountState.changedAt.getTime() : null,
+        changedBy: accountState.changedBy || null,
+      },
+      blocked: {
+        code: accountBlock.code,
+        message: accountBlock.error,
+        account: accountBlock.details,
+      },
+    });
+    return;
+  }
+
   const growthLite = await withTransaction(async (conn) => {
     const growth = await getGrowthUserWithConn(conn, user.id, { forUpdate: false });
     if (!growth) return null;
@@ -1541,6 +2548,15 @@ async function handleAuthMe(req, res) {
     },
     wallet: {
       balance: asNumber(hydrated.balance, 0),
+      bonusBalance: asNumber(hydrated.bonus_balance, 0),
+      bonusRolloverRemaining: asNumber(hydrated.bonus_rollover_remaining, 0),
+    },
+    account: {
+      state: accountState.state,
+      note: accountState.note,
+      untilAt: accountState.untilAt ? accountState.untilAt.getTime() : null,
+      changedAt: accountState.changedAt ? accountState.changedAt.getTime() : null,
+      changedBy: accountState.changedBy || null,
     },
     growth: growthLite,
   });
@@ -1579,6 +2595,21 @@ async function getGrowthProfilePayload(conn, userId) {
     lifetimePoints: Number(row.lifetime_points || 0),
     me: Number(row.user_id) === Number(userId),
   }));
+  const depositBonus = await getReferralDepositBonusSummaryWithConn(conn, userId, 20);
+  const [[walletRow]] = await conn.query(
+    "SELECT bonus_balance, bonus_rollover_remaining FROM wallets WHERE user_id = ? LIMIT 1",
+    [userId]
+  );
+  const [[houseBonusPolicy]] = await conn.query(
+    `SELECT referral_deposit_bonus_enabled, referral_deposit_bonus_rate, referral_deposit_bonus_max_deposits,
+            bonus_wager_multiplier, bonus_expiry_days
+     FROM house_state WHERE id = 1 LIMIT 1`
+  );
+  const wagerMultiplier = Math.max(1, asNumber(houseBonusPolicy?.bonus_wager_multiplier, BONUS_WAGER_MULTIPLIER));
+  const bonusRate = clamp(asNumber(houseBonusPolicy?.referral_deposit_bonus_rate, REFERRAL_DEPOSIT_BONUS_RATE), 0, 1);
+  const maxDeposits = Math.max(1, Math.floor(asNumber(houseBonusPolicy?.referral_deposit_bonus_max_deposits, REFERRAL_DEPOSIT_BONUS_MAX_DEPOSITS)));
+  const bonusEnabled = Number(houseBonusPolicy?.referral_deposit_bonus_enabled || 0) === 1;
+  const bonusExpiryDays = Math.max(1, Math.floor(asNumber(houseBonusPolicy?.bonus_expiry_days, BONUS_EXPIRY_DAYS)));
 
   return {
     referralCode: growth.referral_code || "",
@@ -1599,13 +2630,40 @@ async function getGrowthProfilePayload(conn, userId) {
       firstBetTodayDone: toYmd(growth.daily_first_bet_on) === today,
       firstDepositTodayDone: toYmd(growth.daily_first_deposit_on) === today,
     },
+    policy: {
+      referralQualified: {
+        minDepositKes: GROWTH_REFERRAL_QUALIFY_MIN_DEPOSIT,
+        referrerPoints: GROWTH_REFERRAL_REFERRER_POINTS,
+        refereePoints: GROWTH_REFERRAL_REFEREE_POINTS,
+      },
+      redeem: {
+        pointsPerKes: GROWTH_REDEEM_POINTS_PER_KES,
+        minPoints: GROWTH_REDEEM_MIN_POINTS,
+      },
+      referralDepositBonus: {
+        enabled: bonusEnabled,
+        ratePercent: round2(bonusRate * 100),
+        maxEligibleDeposits: maxDeposits,
+        streakPointsPerEligibleDeposit: REFERRAL_DEPOSIT_BONUS_STREAK_POINTS,
+        claimRequired: true,
+        bonusExpiryDays,
+      },
+      bonusWallet: {
+        wagerMultiplier,
+      },
+    },
+    bonusWallet: {
+      balance: round2(asNumber(walletRow?.bonus_balance, 0)),
+      rolloverRemaining: round2(asNumber(walletRow?.bonus_rollover_remaining, 0)),
+    },
+    referralDepositBonus: depositBonus,
     leaderboard,
     totalReferrals: Number(refRows.count || 0),
   };
 }
 
 async function handleGrowthProfile(req, res) {
-  const auth = requireUser(req, res);
+  const auth = await requireActiveUser(req, res);
   if (!auth) return;
   try {
     const out = await withTransaction(async (conn) => getGrowthProfilePayload(conn, auth.id));
@@ -1620,7 +2678,7 @@ async function handleGrowthProfile(req, res) {
 }
 
 async function handleGrowthApplyReferral(req, res) {
-  const auth = requireUser(req, res);
+  const auth = await requireActiveUser(req, res);
   if (!auth) return;
   try {
     const body = await readJsonBody(req);
@@ -1644,8 +2702,14 @@ async function handleGrowthApplyReferral(req, res) {
       }
 
       const [refRows] = await conn.query(
-        "SELECT user_id FROM growth_users WHERE referral_code = ? LIMIT 1 FOR UPDATE",
-        [referralCode]
+        `SELECT g.user_id, ru.signup_ip AS ref_signup_ip, ru.signup_ua_hash AS ref_signup_ua_hash,
+                uu.signup_ip AS user_signup_ip, uu.signup_ua_hash AS user_signup_ua_hash
+         FROM growth_users g
+         JOIN users ru ON ru.id = g.user_id
+         JOIN users uu ON uu.id = ?
+         WHERE g.referral_code = ?
+         LIMIT 1 FOR UPDATE`,
+        [auth.id, referralCode]
       );
       if (!refRows.length) {
         const err = new Error("Referral code not found");
@@ -1656,6 +2720,14 @@ async function handleGrowthApplyReferral(req, res) {
       if (referrerId === Number(auth.id)) {
         const err = new Error("You cannot refer yourself");
         err.code = "REFERRAL_SELF";
+        throw err;
+      }
+      const sameIp = refRows[0].user_signup_ip && String(refRows[0].user_signup_ip) === String(refRows[0].ref_signup_ip || "");
+      const sameUa = refRows[0].user_signup_ua_hash
+        && String(refRows[0].user_signup_ua_hash) === String(refRows[0].ref_signup_ua_hash || "");
+      if (sameIp || sameUa) {
+        const err = new Error("Referral blocked by anti-abuse checks");
+        err.code = "REFERRAL_ANTI_ABUSE";
         throw err;
       }
 
@@ -1678,6 +2750,7 @@ async function handleGrowthApplyReferral(req, res) {
       err.code === "REFERRAL_ALREADY_SET"
       || err.code === "REFERRAL_INVALID"
       || err.code === "REFERRAL_SELF"
+      || err.code === "REFERRAL_ANTI_ABUSE"
     ) {
       json(res, 409, { error: err.message });
       return;
@@ -1687,7 +2760,7 @@ async function handleGrowthApplyReferral(req, res) {
 }
 
 async function handleGrowthDailyClaim(req, res) {
-  const auth = requireUser(req, res);
+  const auth = await requireActiveUser(req, res);
   if (!auth) return;
   try {
     const out = await withTransaction(async (conn) => {
@@ -1737,8 +2810,232 @@ async function handleGrowthDailyClaim(req, res) {
   }
 }
 
+async function handleGrowthRedeemPoints(req, res) {
+  const auth = await requireActiveUser(req, res);
+  if (!auth) return;
+  try {
+    const body = await readJsonBody(req);
+    const requestedPoints = Math.floor(asNumber(body?.points, 0));
+    if (!Number.isFinite(requestedPoints) || requestedPoints < GROWTH_REDEEM_MIN_POINTS) {
+      json(res, 400, { error: `Minimum redeem is ${GROWTH_REDEEM_MIN_POINTS} points.` });
+      return;
+    }
+
+    const out = await withTransaction(async (conn) => {
+      const growth = await getGrowthUserWithConn(conn, auth.id, { forUpdate: true });
+      if (!growth) {
+        const err = new Error("Growth profile unavailable");
+        err.code = "GROWTH_MISSING";
+        throw err;
+      }
+
+      const currentPoints = Math.floor(asNumber(growth.points_balance, 0));
+      if (currentPoints < requestedPoints) {
+        const err = new Error("Insufficient points balance");
+        err.code = "POINTS_INSUFFICIENT";
+        throw err;
+      }
+
+      const pointsUsed = Math.floor(requestedPoints / GROWTH_REDEEM_POINTS_PER_KES) * GROWTH_REDEEM_POINTS_PER_KES;
+      if (pointsUsed < GROWTH_REDEEM_MIN_POINTS) {
+        const err = new Error(`Redeem amount must be at least ${GROWTH_REDEEM_MIN_POINTS} points`);
+        err.code = "POINTS_TOO_LOW";
+        throw err;
+      }
+      const creditedAmount = round2(pointsUsed / GROWTH_REDEEM_POINTS_PER_KES);
+      if (creditedAmount <= 0) {
+        const err = new Error("Redeem amount too small");
+        err.code = "POINTS_TOO_LOW";
+        throw err;
+      }
+
+      const [[wallet]] = await conn.query(
+        "SELECT balance, bonus_balance, bonus_rollover_remaining FROM wallets WHERE user_id = ? FOR UPDATE",
+        [auth.id]
+      );
+      const [[house]] = await conn.query(
+        "SELECT bankroll, total_payout, total_profit, profit_protection_peak FROM house_state WHERE id = 1 FOR UPDATE"
+      );
+      if (!wallet || !house) {
+        const err = new Error("Wallet unavailable");
+        err.code = "WALLET_MISSING";
+        throw err;
+      }
+
+      const newWalletBalance = round2(asNumber(wallet.balance) + creditedAmount);
+      const newHouseBankroll = round2(asNumber(house.bankroll) - creditedAmount);
+      if (newHouseBankroll < HOUSE_BANKROLL_FLOOR) {
+        const err = new Error("Redeem temporarily unavailable");
+        err.code = "HOUSE_LIQUIDITY";
+        throw err;
+      }
+      const newTotalPayout = round2(asNumber(house.total_payout) + creditedAmount);
+      const newTotalProfit = round2(asNumber(house.total_profit) - creditedAmount);
+      const newProfitProtectionPeak = computeProfitProtectionPeak(house.profit_protection_peak, newTotalProfit);
+      const pointsAfter = currentPoints - pointsUsed;
+
+      await conn.query("UPDATE wallets SET balance = ? WHERE user_id = ?", [newWalletBalance, auth.id]);
+      await conn.query(
+        `UPDATE house_state
+         SET bankroll = ?, total_payout = ?, total_profit = ?, profit_protection_peak = ?
+         WHERE id = 1`,
+        [newHouseBankroll, newTotalPayout, newTotalProfit, newProfitProtectionPeak]
+      );
+      await conn.query(
+        "UPDATE growth_users SET points_balance = ?, last_active_on = ? WHERE user_id = ?",
+        [pointsAfter, todayYmd(), auth.id]
+      );
+      await conn.query(
+        `INSERT INTO growth_events (user_id, event_type, points, meta)
+         VALUES (?, 'points_redeem', ?, ?)`,
+        [auth.id, -pointsUsed, JSON.stringify({ creditedAmount, pointsUsed }).slice(0, 2000)]
+      );
+
+      const refId = `redeem-${auth.id}-${Date.now()}`;
+      await conn.query(
+        `INSERT INTO wallet_ledger (user_id, actor, direction, amount, balance_after, ref_type, ref_id, note)
+         VALUES (?, 'user', 'credit', ?, ?, 'growth_redeem', ?, ?)`,
+        [auth.id, creditedAmount, newWalletBalance, refId, `Redeemed ${pointsUsed} growth points`]
+      );
+      await conn.query(
+        `INSERT INTO wallet_ledger (user_id, actor, direction, amount, balance_after, ref_type, ref_id, note)
+         VALUES (NULL, 'house', 'debit', ?, ?, 'growth_redeem', ?, ?)`,
+        [creditedAmount, newHouseBankroll, refId, `Growth redeem payout to user ${auth.id}`]
+      );
+
+      const profile = await getGrowthProfilePayload(conn, auth.id);
+      return {
+        creditedAmount,
+        pointsUsed,
+        pointsBalance: pointsAfter,
+        walletBalance: newWalletBalance,
+        bonusBalance: round2(asNumber(wallet.bonus_balance, 0)),
+        bonusRolloverRemaining: round2(asNumber(wallet.bonus_rollover_remaining, 0)),
+        growth: profile,
+      };
+    });
+
+    json(res, 200, {
+      ok: true,
+      redeem: {
+        creditedAmount: out.creditedAmount,
+        pointsUsed: out.pointsUsed,
+        pointsBalance: out.pointsBalance,
+        growth: out.growth,
+      },
+      wallet: {
+        balance: out.walletBalance,
+        bonusBalance: out.bonusBalance,
+        bonusRolloverRemaining: out.bonusRolloverRemaining,
+      },
+      serverTime: nowMs(),
+    });
+  } catch (err) {
+    if (["POINTS_INSUFFICIENT", "POINTS_TOO_LOW", "HOUSE_LIQUIDITY"].includes(err.code)) {
+      json(res, 409, { error: err.message });
+      return;
+    }
+    json(res, 400, { error: err.message || "Points redeem failed" });
+  }
+}
+
+async function handleGrowthClaimReferralWithdrawBonus(req, res) {
+  const auth = await requireActiveUser(req, res);
+  if (!auth) return;
+  try {
+    const out = await withTransaction(async (conn) => {
+      await expireReferralDepositBonusesWithConn(conn);
+      const [[houseBonusPolicy]] = await conn.query(
+        `SELECT bonus_wager_multiplier
+         FROM house_state WHERE id = 1 FOR UPDATE`
+      );
+      const wagerMultiplier = Math.max(1, asNumber(houseBonusPolicy?.bonus_wager_multiplier, BONUS_WAGER_MULTIPLIER));
+
+      const [[claimRow]] = await conn.query(
+        `SELECT COUNT(*) AS count, COALESCE(SUM(bonus_amount),0) AS amount
+         FROM referral_deposit_bonus
+         WHERE referrer_user_id = ? AND status = 'active'
+         FOR UPDATE`,
+        [auth.id]
+      );
+      const claimCount = Number(claimRow?.count || 0);
+      const claimAmount = round2(asNumber(claimRow?.amount, 0));
+      if (claimCount <= 0 || claimAmount <= 0) {
+        const err = new Error("No referral bonus available to claim yet.");
+        err.code = "NO_BONUS";
+        throw err;
+      }
+
+      const [[wallet]] = await conn.query(
+        "SELECT bonus_balance, bonus_rollover_remaining FROM wallets WHERE user_id = ? FOR UPDATE",
+        [auth.id]
+      );
+      if (!wallet) {
+        const err = new Error("Wallet not found");
+        err.code = "WALLET_NOT_FOUND";
+        throw err;
+      }
+
+      const newBonusBalance = round2(asNumber(wallet.bonus_balance, 0) + claimAmount);
+      const newRollover = round2(asNumber(wallet.bonus_rollover_remaining, 0) + claimAmount * wagerMultiplier);
+      await conn.query(
+        "UPDATE wallets SET bonus_balance = ?, bonus_rollover_remaining = ? WHERE user_id = ?",
+        [newBonusBalance, newRollover, auth.id]
+      );
+      await conn.query(
+        `UPDATE referral_deposit_bonus
+         SET status = 'claimed', claimed_at = NOW(3)
+         WHERE referrer_user_id = ? AND status = 'active'`,
+        [auth.id]
+      );
+      await conn.query(
+        `INSERT INTO growth_events (user_id, event_type, points, meta)
+         VALUES (?, 'referral_deposit_bonus_claim', 0, ?)`,
+        [
+          auth.id,
+          JSON.stringify({
+            claimAmount,
+            claimCount,
+            wagerMultiplier,
+            claimedAt: nowMs(),
+          }).slice(0, 2000),
+        ]
+      );
+
+      const growth = await getGrowthProfilePayload(conn, auth.id);
+      return {
+        claimAmount,
+        claimCount,
+        bonusBalance: newBonusBalance,
+        bonusRolloverRemaining: newRollover,
+        growth,
+      };
+    });
+
+    json(res, 200, {
+      ok: true,
+      claim: {
+        amount: out.claimAmount,
+        count: out.claimCount,
+        growth: out.growth,
+      },
+      wallet: {
+        bonusBalance: out.bonusBalance,
+        bonusRolloverRemaining: out.bonusRolloverRemaining,
+      },
+      serverTime: nowMs(),
+    });
+  } catch (err) {
+    if (err.code === "NO_BONUS") {
+      json(res, 409, { error: err.message });
+      return;
+    }
+    json(res, 400, { error: err.message || "Referral bonus claim failed" });
+  }
+}
+
 async function handleWalletDeposit(req, res) {
-  const auth = requireUser(req, res);
+  const auth = await requireActiveUser(req, res);
   if (!auth) return;
 
   try {
@@ -1776,17 +3073,26 @@ async function handleWalletDeposit(req, res) {
         [amount, newHouseBankroll, refId, `Deposit by user ${auth.id}`]
       );
       let growth = null;
+      let referralQualifiedAwarded = false;
+      let referralDepositBonus = { accrued: false };
       try {
         await maybeAwardFirstDepositPointsWithConn(conn, auth.id, amount);
-        await maybeApplyReferralQualificationWithConn(conn, auth.id, amount);
+        referralQualifiedAwarded = await maybeApplyReferralQualificationWithConn(conn, auth.id, amount);
+        referralDepositBonus = await maybeAccrueReferralDepositBonusWithConn(conn, auth.id, amount, refId);
         growth = await getGrowthProfilePayload(conn, auth.id);
       } catch {
         growth = null;
+        referralQualifiedAwarded = false;
+        referralDepositBonus = { accrued: false };
       }
 
       return {
         balance: newWalletBalance,
+        bonusBalance: round2(asNumber(wallet.bonus_balance, 0)),
+        bonusRolloverRemaining: round2(asNumber(wallet.bonus_rollover_remaining, 0)),
         growth,
+        referralQualifiedAwarded,
+        referralDepositBonus,
       };
     });
 
@@ -1797,28 +3103,33 @@ async function handleWalletDeposit(req, res) {
 }
 
 async function handleWalletWithdraw(req, res) {
-  const auth = requireUser(req, res);
+  const auth = await requireActiveUser(req, res);
   if (!auth) return;
 
   try {
     const body = await readJsonBody(req);
     const amount = round2(Number(body.amount));
-    const phone = normalizePhone(body.phone);
+    const phone = normalizePhone(auth.phone);
 
     if (!Number.isFinite(amount) || amount < MIN_WITHDRAW_KES) {
       json(res, 400, { error: `Minimum withdrawal is KES ${MIN_WITHDRAW_KES}` });
       return;
     }
     if (!phone) {
-      json(res, 400, { error: "Invalid M-Pesa number" });
+      json(res, 400, { error: "Account phone number is invalid for withdrawal" });
       return;
     }
 
     const tax = round2(amount * WITHDRAW_TAX_RATE);
     const netAmount = round2(amount - tax);
+    const b2cFee = round2(computeMpesaSendMoneyFee(netAmount));
+    const adminSurplus = round2(Math.max(0, tax - b2cFee));
 
     const out = await withTransaction(async (conn) => {
-      const [[wallet]] = await conn.query("SELECT balance FROM wallets WHERE user_id = ? FOR UPDATE", [auth.id]);
+      const [[wallet]] = await conn.query(
+        "SELECT balance, bonus_balance, bonus_rollover_remaining FROM wallets WHERE user_id = ? FOR UPDATE",
+        [auth.id]
+      );
       if (!wallet) {
         const err = new Error("Wallet not found");
         err.code = "WALLET_NOT_FOUND";
@@ -1831,45 +3142,63 @@ async function handleWalletWithdraw(req, res) {
         throw err;
       }
 
-      const [[house]] = await conn.query("SELECT bankroll FROM house_state WHERE id = 1 FOR UPDATE");
+      const [[house]] = await conn.query("SELECT bankroll, bonus_vault_balance FROM house_state WHERE id = 1 FOR UPDATE");
       const currentHouse = asNumber(house.bankroll);
-      if (currentHouse < amount) {
+      const houseDeductionNow = round2(netAmount + b2cFee);
+
+      if (currentHouse < houseDeductionNow) {
         const err = new Error("House liquidity unavailable");
         err.code = "HOUSE_LIQUIDITY";
         throw err;
       }
-      if (round2(currentHouse - amount) < HOUSE_BANKROLL_FLOOR) {
+      if (round2(currentHouse - houseDeductionNow) < HOUSE_BANKROLL_FLOOR) {
         const err = new Error("House liquidity unavailable");
         err.code = "HOUSE_LIQUIDITY";
         throw err;
       }
       const openLiability = await getOpenLiability(conn, { forUpdate: true });
-      if (round2(currentHouse - amount) < openLiability) {
+      if (round2(currentHouse - houseDeductionNow) < openLiability) {
         const err = new Error("House liquidity unavailable");
         err.code = "HOUSE_LIQUIDITY";
         throw err;
       }
 
       const newWalletBalance = round2(current - amount);
-      const newHouseBankroll = round2(currentHouse - amount);
+      const newHouseBankroll = round2(currentHouse - houseDeductionNow);
+      const oldVaultBalance = round2(asNumber(house.bonus_vault_balance, 0));
+      const newVaultBalance = round2(oldVaultBalance + adminSurplus);
 
       await conn.query("UPDATE wallets SET balance = ? WHERE user_id = ?", [newWalletBalance, auth.id]);
-      await conn.query("UPDATE house_state SET bankroll = ? WHERE id = 1", [newHouseBankroll]);
+      await conn.query("UPDATE house_state SET bankroll = ?, bonus_vault_balance = ? WHERE id = 1", [newHouseBankroll, newVaultBalance]);
 
       const refId = `wd-${auth.id}-${Date.now()}`;
       await conn.query(
         `INSERT INTO wallet_ledger (user_id, actor, direction, amount, balance_after, ref_type, ref_id, note)
          VALUES (?, 'user', 'debit', ?, ?, 'withdraw', ?, ?)`,
-        [auth.id, amount, newWalletBalance, refId, `To ${phone}; tax ${tax}`]
+        [auth.id, amount, newWalletBalance, refId, `To ${phone}; service fee ${tax}`]
       );
       await conn.query(
         `INSERT INTO wallet_ledger (user_id, actor, direction, amount, balance_after, ref_type, ref_id, note)
          VALUES (NULL, 'house', 'debit', ?, ?, 'withdraw', ?, ?)`,
-        [amount, newHouseBankroll, refId, `Withdrawal by user ${auth.id}`]
+        [round2(netAmount + b2cFee), newHouseBankroll, refId, `Withdrawal by user ${auth.id} (amount+provider fee)`]
       );
+      if (adminSurplus > 0) {
+        await conn.query(
+          `INSERT INTO bonus_vault_ledger (direction, amount, balance_after, note)
+           VALUES ('credit', ?, ?, ?)`,
+          [
+            adminSurplus,
+            newVaultBalance,
+            `Withdrawal service fee surplus ${refId}`,
+          ]
+        );
+      }
 
       return {
         balance: newWalletBalance,
+        bonusBalance: round2(asNumber(wallet.bonus_balance, 0)),
+        bonusRolloverRemaining: round2(asNumber(wallet.bonus_rollover_remaining, 0)),
+        vaultShare: adminSurplus,
       };
     });
 
@@ -1880,6 +3209,9 @@ async function handleWalletWithdraw(req, res) {
         amount,
         tax,
         netAmount,
+        amountToReceive: netAmount,
+        b2cFee,
+        adminSurplus,
         phone,
       },
     });
@@ -1897,7 +3229,7 @@ async function handleWalletWithdraw(req, res) {
 }
 
 async function handleWalletActivity(req, res, urlObj) {
-  const auth = requireUser(req, res);
+  const auth = await requireActiveUser(req, res);
   if (!auth) return;
 
   const limit = clamp(Number(urlObj.searchParams.get("limit")) || 60, 1, 200);
@@ -1920,6 +3252,371 @@ async function handleWalletActivity(req, res, urlObj) {
       at: new Date(row.created_at).getTime(),
     })),
   });
+}
+
+async function handleFeedbackSubmit(req, res) {
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    json(res, 400, { error: err.message || "Invalid request body" });
+    return;
+  }
+
+  const message = String(body?.message || "").trim();
+  const categoryRaw = String(body?.category || "general").trim().toLowerCase();
+  const allowedCategories = new Set(["general", "bug", "deposit", "withdraw", "gameplay"]);
+  const category = allowedCategories.has(categoryRaw) ? categoryRaw : "general";
+  const page = String(body?.page || "").trim().slice(0, 120);
+
+  if (message.length < 8) {
+    json(res, 400, { error: "Feedback message must be at least 8 characters." });
+    return;
+  }
+  if (message.length > 700) {
+    json(res, 400, { error: "Feedback message must be 700 characters or less." });
+    return;
+  }
+
+  const auth = parseJwtUser(req);
+  let userId = null;
+  let phone = null;
+  if (auth && Number.isInteger(auth.id) && auth.id > 0) {
+    userId = auth.id;
+    phone = String(auth.phone || "").trim() || null;
+  } else {
+    const guestPhone = normalizePhone(body?.contactPhone || "");
+    phone = guestPhone || null;
+  }
+
+  const finalMessage = page ? `[${page}] ${message}` : message;
+  const [out] = await pool.query(
+    `INSERT INTO feedback_messages (user_id, phone, category, message, status)
+     VALUES (?, ?, ?, ?, 'open')`,
+    [userId, phone, category, finalMessage]
+  );
+
+  json(res, 200, {
+    ok: true,
+    feedback: {
+      id: Number(out.insertId),
+      category,
+      status: "open",
+      createdAt: nowMs(),
+    },
+  });
+}
+
+async function handleFeedbackMine(req, res, urlObj) {
+  const auth = requireUser(req, res);
+  if (!auth) return;
+
+  const limit = clamp(Number(urlObj.searchParams.get("limit")) || 80, 1, 240);
+  const [users] = await pool.query("SELECT phone FROM users WHERE id = ? LIMIT 1", [auth.id]);
+  const profilePhone = normalizePhone(users?.[0]?.phone || auth.phone || "");
+  const [rows] = await pool.query(
+    `SELECT id, category, message, status, admin_note, created_at, resolved_at
+     FROM feedback_messages
+     WHERE user_id = ? OR (user_id IS NULL AND phone = ?)
+     ORDER BY id DESC
+     LIMIT ?`,
+    [auth.id, profilePhone, limit]
+  );
+
+  json(res, 200, {
+    feedback: rows.map((row) => ({
+      id: Number(row.id),
+      category: String(row.category || "general"),
+      message: String(row.message || ""),
+      status: String(row.status || "open"),
+      adminNote: row.admin_note ? String(row.admin_note) : "",
+      createdAt: row.created_at ? new Date(row.created_at).getTime() : nowMs(),
+      resolvedAt: row.resolved_at ? new Date(row.resolved_at).getTime() : null,
+    })),
+    serverTime: nowMs(),
+  });
+}
+
+async function handleAdminFeedbackList(req, res, urlObj) {
+  const statusRaw = String(urlObj.searchParams.get("status") || "open").trim().toLowerCase();
+  const status = statusRaw === "resolved" ? "resolved" : statusRaw === "all" ? "all" : "open";
+  const limit = clamp(Number(urlObj.searchParams.get("limit")) || 200, 1, 800);
+
+  const where = status === "all" ? "" : "WHERE f.status = ?";
+  const params = status === "all" ? [limit] : [status, limit];
+  const [rows] = await pool.query(
+    `SELECT f.id, f.user_id, f.phone, f.category, f.message, f.status, f.admin_note, f.created_at, f.resolved_at,
+            u.phone AS user_phone
+     FROM feedback_messages f
+     LEFT JOIN users u ON u.id = f.user_id
+     ${where}
+     ORDER BY f.id DESC
+     LIMIT ?`,
+    params
+  );
+
+  json(res, 200, {
+    feedback: rows.map((row) => ({
+      id: Number(row.id),
+      userId: Number(row.user_id) || null,
+      phone: row.user_phone || row.phone || null,
+      category: String(row.category || "general"),
+      message: String(row.message || ""),
+      status: String(row.status || "open"),
+      adminNote: row.admin_note || "",
+      createdAt: new Date(row.created_at).getTime(),
+      resolvedAt: row.resolved_at ? new Date(row.resolved_at).getTime() : null,
+    })),
+  });
+}
+
+async function handleAdminFeedbackUpdate(req, res) {
+  let body;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    json(res, 400, { error: err.message || "Invalid request body" });
+    return;
+  }
+
+  const id = Number(body?.id);
+  const statusRaw = String(body?.status || "").trim().toLowerCase();
+  const status = statusRaw === "resolved" ? "resolved" : statusRaw === "open" ? "open" : null;
+  const adminNote = String(body?.adminNote || "").trim().slice(0, 255);
+
+  if (!Number.isInteger(id) || id <= 0) {
+    json(res, 400, { error: "Invalid feedback id" });
+    return;
+  }
+  if (!status) {
+    json(res, 400, { error: "Invalid feedback status" });
+    return;
+  }
+
+  const resolvedAt = status === "resolved" ? new Date() : null;
+  const [out] = await pool.query(
+    "UPDATE feedback_messages SET status = ?, admin_note = ?, resolved_at = ? WHERE id = ?",
+    [status, adminNote || null, resolvedAt, id]
+  );
+  if (!out.affectedRows) {
+    json(res, 404, { error: "Feedback item not found" });
+    return;
+  }
+  await insertAdminAudit({
+    actor: `admin:${ADMIN_USERNAME}`,
+    action: "feedback.update",
+    targetType: "feedback",
+    targetId: id,
+    ip: normalizeIp(getClientIp(req)),
+    details: {
+      status,
+      adminNote: adminNote || null,
+      resolvedAt: resolvedAt ? resolvedAt.getTime() : null,
+    },
+  });
+
+  json(res, 200, {
+    ok: true,
+    feedback: {
+      id,
+      status,
+      adminNote: adminNote || "",
+      resolvedAt: resolvedAt ? resolvedAt.getTime() : null,
+    },
+  });
+}
+
+async function handleUserNotifications(req, res, urlObj) {
+  const auth = await requireActiveUser(req, res);
+  if (!auth) return;
+  const limit = clamp(Number(urlObj.searchParams.get("limit")) || 50, 1, 200);
+  const [rows] = await pool.query(
+    `SELECT n.id, n.scope, n.title, n.message, n.created_at,
+            CASE WHEN r.user_id IS NULL THEN 0 ELSE 1 END AS is_read
+     FROM notifications n
+     LEFT JOIN notification_reads r
+       ON r.notification_id = n.id AND r.user_id = ?
+     WHERE n.scope = 'all' OR (n.scope = 'user' AND n.target_user_id = ?)
+     ORDER BY n.id DESC
+     LIMIT ?`,
+    [auth.id, auth.id, limit]
+  );
+  const unreadCount = rows.reduce((sum, row) => sum + (Number(row.is_read || 0) ? 0 : 1), 0);
+  json(res, 200, {
+    notifications: rows.map((row) => ({
+      id: Number(row.id),
+      scope: String(row.scope || "all"),
+      title: String(row.title || "Notification"),
+      message: String(row.message || ""),
+      read: Number(row.is_read || 0) === 1,
+      createdAt: row.created_at ? new Date(row.created_at).getTime() : nowMs(),
+    })),
+    unreadCount,
+    serverTime: nowMs(),
+  });
+}
+
+async function handleUserNotificationRead(req, res) {
+  const auth = await requireActiveUser(req, res);
+  if (!auth) return;
+  try {
+    const body = await readJsonBody(req);
+    const id = Number(body?.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      json(res, 400, { error: "Invalid notification id" });
+      return;
+    }
+    const [rows] = await pool.query(
+      `SELECT id FROM notifications
+       WHERE id = ? AND (scope = 'all' OR (scope = 'user' AND target_user_id = ?))
+       LIMIT 1`,
+      [id, auth.id]
+    );
+    if (!rows.length) {
+      json(res, 404, { error: "Notification not found" });
+      return;
+    }
+    await pool.query(
+      `INSERT INTO notification_reads (notification_id, user_id, read_at)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE read_at = VALUES(read_at)`,
+      [id, auth.id, new Date()]
+    );
+    json(res, 200, { ok: true });
+  } catch (err) {
+    json(res, 400, { error: err.message || "Failed to mark read" });
+  }
+}
+
+async function handleAdminNotificationsSend(req, res) {
+  try {
+    const body = await readJsonBody(req);
+    const scopeRaw = String(body?.scope || "").trim().toLowerCase();
+    const scope = scopeRaw === "user" ? "user" : "all";
+    const title = String(body?.title || "").trim().slice(0, 120);
+    const message = String(body?.message || "").trim().slice(0, 2000);
+    const adminPassword = String(body?.adminPassword || "");
+    const targetPhoneRaw = String(body?.targetPhone || "").trim();
+    const targetPhone = targetPhoneRaw ? normalizePhone(targetPhoneRaw) : null;
+
+    if (!title || !message) {
+      json(res, 400, { error: "Title and message are required" });
+      return;
+    }
+    if (scope === "all") {
+      if (!adminPassword || !timingSafeEqualText(adminPassword, ADMIN_PASSWORD)) {
+        json(res, 401, { error: "Admin password confirmation failed" });
+        return;
+      }
+    }
+
+    let targetUserId = null;
+    if (scope === "user") {
+      if (!targetPhone) {
+        json(res, 400, { error: "Valid target phone is required for user notifications" });
+        return;
+      }
+      const [userRows] = await pool.query("SELECT id FROM users WHERE phone = ? LIMIT 1", [targetPhone]);
+      if (!userRows.length) {
+        json(res, 404, { error: "Target account not found" });
+        return;
+      }
+      targetUserId = Number(userRows[0].id);
+    }
+
+    const [out] = await pool.query(
+      `INSERT INTO notifications (scope, target_user_id, title, message, created_at)
+       VALUES (?, ?, ?, ?, ?)`,
+      [scope, targetUserId, title, message, new Date()]
+    );
+    await insertAdminAudit({
+      actor: `admin:${ADMIN_USERNAME}`,
+      action: "notifications.send",
+      targetType: scope === "all" ? "all_users" : "user",
+      targetId: scope === "all" ? "all" : targetUserId,
+      ip: normalizeIp(getClientIp(req)),
+      details: {
+        scope,
+        title,
+        targetPhone: targetPhone || null,
+      },
+    });
+
+    json(res, 200, {
+      ok: true,
+      notification: {
+        id: Number(out.insertId),
+        scope,
+        targetUserId,
+        title,
+      },
+      serverTime: nowMs(),
+    });
+  } catch (err) {
+    json(res, 400, { error: err.message || "Failed to send notification" });
+  }
+}
+
+async function handleAdminNotificationsList(_req, res, urlObj) {
+  try {
+    const limit = clamp(Number(urlObj.searchParams.get("limit")) || 120, 1, 500);
+    const [rows] = await pool.query(
+      `SELECT n.id, n.scope, n.target_user_id, n.title, n.message, n.created_at, u.phone
+       FROM notifications n
+       LEFT JOIN users u ON u.id = n.target_user_id
+       ORDER BY n.id DESC
+       LIMIT ?`,
+      [limit]
+    );
+    json(res, 200, {
+      notifications: rows.map((row) => ({
+        id: Number(row.id),
+        scope: String(row.scope || "all"),
+        targetUserId: row.target_user_id ? Number(row.target_user_id) : null,
+        targetPhone: row.phone || null,
+        title: String(row.title || ""),
+        message: String(row.message || ""),
+        createdAt: row.created_at ? new Date(row.created_at).getTime() : nowMs(),
+      })),
+      serverTime: nowMs(),
+    });
+  } catch (err) {
+    json(res, 500, { error: err.message || "Notifications list unavailable" });
+  }
+}
+
+async function handleHealth(_req, res) {
+  try {
+    const [[dbPing]] = await pool.query("SELECT 1 AS ok");
+    const current = roundEngine.current || await loadLatestRound();
+    json(res, 200, {
+      ok: true,
+      serverTime: nowMs(),
+      uptimeSec: Math.round(process.uptime()),
+      services: {
+        db: Number(dbPing?.ok) === 1 ? "up" : "degraded",
+        roundEngine: current ? "up" : "degraded",
+      },
+      round: current
+        ? {
+          id: current.id,
+          status: current.status,
+          nonce: current.nonce,
+        }
+        : null,
+    });
+  } catch (err) {
+    json(res, 503, {
+      ok: false,
+      error: err.message || "Health check failed",
+      serverTime: nowMs(),
+      uptimeSec: Math.round(process.uptime()),
+      services: {
+        db: "down",
+        roundEngine: roundEngine.current ? "up" : "down",
+      },
+    });
+  }
 }
 
 async function handleGameState(req, res) {
@@ -1949,10 +3646,17 @@ async function handleGameState(req, res) {
   const maxUserRoundStake = round2(maxSingleBet * asNumber(house?.user_round_multiplier, USER_ROUND_MULTIPLIER));
 
   const auth = parseJwtUser(req);
+  const onlineIds = getOnlineUserIds(nowMs());
   let wallet = null;
   if (auth) {
     const user = await getAuthUserWithWallet(auth.id);
-    if (user) wallet = { balance: asNumber(user.balance, 0) };
+    if (user) {
+      wallet = {
+        balance: asNumber(user.balance, 0),
+        bonusBalance: asNumber(user.bonus_balance, 0),
+        bonusRolloverRemaining: asNumber(user.bonus_rollover_remaining, 0),
+      };
+    }
   }
 
   json(res, 200, {
@@ -1961,6 +3665,7 @@ async function handleGameState(req, res) {
       nonce: round.nonce,
       status: round.status,
       crashPoint: round.crashPoint,
+      crashCap: round.crashCap || round.crashPoint,
       waitStartsAt: round.waitStartsAtMs,
       runStartsAt: round.runStartsAtMs,
       crashAt: round.crashAtMs,
@@ -1970,6 +3675,7 @@ async function handleGameState(req, res) {
       totalWagered: round2(round.totalWagered || 0),
       projectedPayout: round2(round.projectedPayout || 0),
       settledPayout: round2(round.settledPayout || 0),
+      realOnlineUsers: onlineIds.size,
     },
     risk: {
       bankroll: round2(bankroll),
@@ -1989,52 +3695,16 @@ async function handleGameState(req, res) {
   });
 }
 
-async function handlePublicTrustSnapshot(_req, res) {
-  try {
-    const [[usersRow]] = await pool.query("SELECT COUNT(*) AS users FROM users");
-    const [[betsRow]] = await pool.query("SELECT COUNT(*) AS bets FROM bets");
-    const [[roundsRow]] = await pool.query("SELECT COUNT(*) AS rounds FROM rounds");
-    const [[house]] = await pool.query(
-      "SELECT bankroll, total_wagered, total_payout, total_profit FROM house_state WHERE id = 1"
-    );
-    const [[todayRow]] = await pool.query(
-      `SELECT
-        COUNT(*) AS todayBets,
-        COALESCE(SUM(amount),0) AS todayBetAmount,
-        COALESCE(SUM(payout),0) AS todayPayoutAmount
-       FROM bets
-       WHERE created_at >= CURDATE()`
-    );
-
-    const totalWagered = round2(asNumber(house?.total_wagered, 0));
-    const totalPayout = round2(asNumber(house?.total_payout, 0));
-    const totalProfit = round2(asNumber(house?.total_profit, 0));
-    const payoutRatio = totalWagered > 0 ? round2((totalPayout / totalWagered) * 100) : 0;
-
-    json(res, 200, {
-      trust: {
-        users: Number(usersRow.users || 0),
-        rounds: Number(roundsRow.rounds || 0),
-        bets: Number(betsRow.bets || 0),
-        bankroll: round2(asNumber(house?.bankroll, 0)),
-        totalWagered,
-        totalPayout,
-        totalProfit,
-        payoutRatioPercent: payoutRatio,
-        todayBets: Number(todayRow.todayBets || 0),
-        todayBetAmount: round2(asNumber(todayRow.todayBetAmount, 0)),
-        todayPayoutAmount: round2(asNumber(todayRow.todayPayoutAmount, 0)),
-      },
-      serverTime: nowMs(),
-    });
-  } catch (err) {
-    json(res, 500, { error: err.message || "Trust snapshot unavailable" });
-  }
-}
 
 async function handlePlaceBet(req, res) {
-  const auth = requireUser(req, res);
+  const auth = await requireActiveUser(req, res);
   if (!auth) return;
+  const betLockKey = `u:${auth.id}`;
+  if (activeBetRequests.has(betLockKey)) {
+    json(res, 429, { error: "Bet request already in progress" });
+    return;
+  }
+  activeBetRequests.add(betLockKey);
 
   await maybeAdvanceRound();
 
@@ -2059,6 +3729,7 @@ async function handlePlaceBet(req, res) {
     }
 
     const out = await withTransaction(async (conn) => {
+      await expireReferralDepositBonusesWithConn(conn);
       const current = roundEngine.current;
       if (!current) {
         const err = new Error("Round unavailable");
@@ -2100,11 +3771,15 @@ async function handlePlaceBet(req, res) {
       if (limits.userRoundStake + amount > limits.maxUserRoundStake) forceCrashToOne = true;
 
       const walletBalance = asNumber(wallet.balance);
-      if (walletBalance < amount) {
+      const walletBonusBalance = asNumber(wallet.bonus_balance, 0);
+      const availableTotal = round2(walletBalance + walletBonusBalance);
+      if (availableTotal < amount) {
         const err = new Error("Insufficient balance");
         err.code = "INSUFFICIENT_BALANCE";
         throw err;
       }
+      const bonusUsed = round2(Math.min(walletBonusBalance, amount));
+      const cashUsed = round2(amount - bonusUsed);
 
       const crashPoint = Math.max(1, asNumber(roundRow.crash_point, 1));
       const [openRoundBets] = await conn.query(
@@ -2114,7 +3789,10 @@ async function handlePlaceBet(req, res) {
       const projectedRoundBets = openRoundBets.concat([{ amount, auto_cashout: autoCashout }]);
       const projectedWagers = round2(asNumber(roundRow.total_wagered) + amount);
 
-      const newWalletBalance = round2(walletBalance - amount);
+      const newWalletBalance = round2(walletBalance - cashUsed);
+      const newWalletBonusBalance = round2(walletBonusBalance - bonusUsed);
+      const currentRollover = round2(asNumber(wallet.bonus_rollover_remaining, 0));
+      const newRollover = round2(Math.max(0, currentRollover - bonusUsed));
       const newHouseBankroll = round2(asNumber(house.bankroll) + amount);
       const newTotalWagered = round2(asNumber(house.total_wagered) + amount);
       const newTotalProfit = round2(asNumber(house.total_profit) + amount);
@@ -2122,6 +3800,7 @@ async function handlePlaceBet(req, res) {
       const payoutBudgetAfterBet = computeHousePayoutBudget({
         bankroll: newHouseBankroll,
         total_profit: newTotalProfit,
+        profit_protection_peak: computeProfitProtectionPeak(house.profit_protection_peak, newTotalProfit),
       });
       let resolvedCrashPoint = resolveCrashPointWithinBudget(projectedRoundBets, crashPoint, payoutBudgetAfterBet);
       let projectedPayout = worstCaseRoundPayoutAtMultiplier(projectedRoundBets, resolvedCrashPoint);
@@ -2135,7 +3814,10 @@ async function handlePlaceBet(req, res) {
       }
       const potentialPayout = betPotentialPayout(amount, autoCashout, resolvedCrashPoint);
 
-      await conn.query("UPDATE wallets SET balance = ? WHERE user_id = ?", [newWalletBalance, auth.id]);
+      await conn.query(
+        "UPDATE wallets SET balance = ?, bonus_balance = ?, bonus_rollover_remaining = ? WHERE user_id = ?",
+        [newWalletBalance, newWalletBonusBalance, newRollover, auth.id]
+      );
       if (forceCrashToOne) {
         await conn.query(
           "UPDATE rounds SET total_wagered = ?, projected_payout = ?, crash_point = 1.00 WHERE id = ?",
@@ -2148,14 +3830,16 @@ async function handlePlaceBet(req, res) {
         );
       }
       await conn.query(
-        "UPDATE house_state SET bankroll = ?, total_wagered = ?, total_profit = ? WHERE id = 1",
-        [newHouseBankroll, newTotalWagered, newTotalProfit]
+        `UPDATE house_state
+         SET bankroll = ?, total_wagered = ?, total_profit = ?, profit_protection_peak = GREATEST(COALESCE(profit_protection_peak,0), ?)
+         WHERE id = 1`,
+        [newHouseBankroll, newTotalWagered, newTotalProfit, Math.max(0, newTotalProfit)]
       );
 
       const [betInsert] = await conn.query(
-        `INSERT INTO bets (round_id, user_id, amount, auto_cashout, potential_payout, status)
-         VALUES (?, ?, ?, ?, ?, 'placed')`,
-        [roundRow.id, auth.id, amount, autoCashout, potentialPayout]
+        `INSERT INTO bets (round_id, user_id, amount, cash_amount_used, bonus_amount_used, auto_cashout, potential_payout, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'placed')`,
+        [roundRow.id, auth.id, amount, cashUsed, bonusUsed, autoCashout, potentialPayout]
       );
 
       const betId = Number(betInsert.insertId);
@@ -2182,9 +3866,13 @@ async function handlePlaceBet(req, res) {
         betId,
         roundId: Number(roundRow.id),
         amount,
+        cashUsed,
+        bonusUsed,
         autoCashout,
         potentialPayout,
         walletBalance: newWalletBalance,
+        bonusBalance: newWalletBonusBalance,
+        bonusRolloverRemaining: newRollover,
         forcedCrashToOne: forceCrashToOne,
         maxSingleBet: limits.dynamicMaxSingleBet,
         maxUserRoundStake: limits.maxUserRoundStake,
@@ -2216,12 +3904,18 @@ async function handlePlaceBet(req, res) {
       json(res, 423, { error: err.message, details: err.meta || null });
       return;
     }
+    if (err.code === "TX_TIMEOUT" || err.code === "ER_LOCK_WAIT_TIMEOUT") {
+      json(res, 503, { error: "Server busy, please retry your bet" });
+      return;
+    }
     json(res, 400, { error: err.message || "Bet failed" });
+  } finally {
+    activeBetRequests.delete(betLockKey);
   }
 }
 
 async function handleCancelBet(req, res) {
-  const auth = requireUser(req, res);
+  const auth = await requireActiveUser(req, res);
   if (!auth) return;
 
   await maybeAdvanceRound();
@@ -2259,12 +3953,21 @@ async function handleCancelBet(req, res) {
       }
 
       const amount = asNumber(bet.amount);
+      const cashUsed = round2(asNumber(bet.cash_amount_used, amount));
+      const bonusUsed = round2(asNumber(bet.bonus_amount_used, 0));
       const potentialPayout = asNumber(bet.potential_payout);
 
-      const [[wallet]] = await conn.query("SELECT balance FROM wallets WHERE user_id = ? FOR UPDATE", [auth.id]);
-      const [[house]] = await conn.query("SELECT bankroll, total_wagered, total_profit FROM house_state WHERE id = 1 FOR UPDATE");
+      const [[wallet]] = await conn.query(
+        "SELECT balance, bonus_balance, bonus_rollover_remaining FROM wallets WHERE user_id = ? FOR UPDATE",
+        [auth.id]
+      );
+      const [[house]] = await conn.query(
+        "SELECT bankroll, total_wagered, total_profit, profit_protection_peak FROM house_state WHERE id = 1 FOR UPDATE"
+      );
 
-      const newWalletBalance = round2(asNumber(wallet.balance) + amount);
+      const newWalletBalance = round2(asNumber(wallet.balance) + cashUsed);
+      const newWalletBonusBalance = round2(asNumber(wallet.bonus_balance, 0) + bonusUsed);
+      const newRollover = round2(asNumber(wallet.bonus_rollover_remaining, 0) + bonusUsed);
       const newHouseBankroll = round2(asNumber(house.bankroll) - amount);
       if (newHouseBankroll < HOUSE_BANKROLL_FLOOR) {
         const err = new Error("House liquidity unavailable");
@@ -2283,10 +3986,15 @@ async function handleCancelBet(req, res) {
         [new Date(), bet.id]
       );
 
-      await conn.query("UPDATE wallets SET balance = ? WHERE user_id = ?", [newWalletBalance, auth.id]);
       await conn.query(
-        "UPDATE house_state SET bankroll = ?, total_wagered = ?, total_profit = ? WHERE id = 1",
-        [newHouseBankroll, newHouseWagered, newHouseProfit]
+        "UPDATE wallets SET balance = ?, bonus_balance = ?, bonus_rollover_remaining = ? WHERE user_id = ?",
+        [newWalletBalance, newWalletBonusBalance, newRollover, auth.id]
+      );
+      await conn.query(
+        `UPDATE house_state
+         SET bankroll = ?, total_wagered = ?, total_profit = ?, profit_protection_peak = ?
+         WHERE id = 1`,
+        [newHouseBankroll, newHouseWagered, newHouseProfit, computeProfitProtectionPeak(house.profit_protection_peak, newHouseProfit)]
       );
       await conn.query(
         "UPDATE rounds SET total_wagered = ?, projected_payout = ? WHERE id = ?",
@@ -2310,6 +4018,8 @@ async function handleCancelBet(req, res) {
         roundId: Number(roundRow.id),
         amount,
         balance: newWalletBalance,
+        bonusBalance: newWalletBonusBalance,
+        bonusRolloverRemaining: newRollover,
         roundWagered: newRoundWagered,
         roundProjectedPayout: newRoundProjected,
       };
@@ -2339,7 +4049,7 @@ async function handleCancelBet(req, res) {
 }
 
 async function handleCashout(req, res) {
-  const auth = requireUser(req, res);
+  const auth = await requireActiveUser(req, res);
   if (!auth) return;
 
   await maybeAdvanceRound();
@@ -2388,10 +4098,9 @@ async function handleCashout(req, res) {
       const cashoutMultiplier = round2(currentMultiplier);
       const payout = round2(asNumber(bet.amount) * cashoutMultiplier);
 
-      const [[wallet]] = await conn.query("SELECT balance FROM wallets WHERE user_id = ? FOR UPDATE", [auth.id]);
-      const [[house]] = await conn.query("SELECT bankroll, total_payout, total_profit FROM house_state WHERE id = 1 FOR UPDATE");
-
-      const newWalletBalance = round2(asNumber(wallet.balance) + payout);
+      const [[house]] = await conn.query(
+        "SELECT bankroll, total_payout, total_profit, profit_protection_peak FROM house_state WHERE id = 1 FOR UPDATE"
+      );
       const newHouseBankroll = round2(asNumber(house.bankroll) - payout);
       const newTotalProfit = round2(asNumber(house.total_profit) - payout);
       if (newHouseBankroll < HOUSE_BANKROLL_FLOOR) {
@@ -2400,6 +4109,7 @@ async function handleCashout(req, res) {
         throw err;
       }
       const newTotalPayout = round2(asNumber(house.total_payout) + payout);
+      const newProfitProtectionPeak = computeProfitProtectionPeak(house.profit_protection_peak, newTotalProfit);
 
       await conn.query(
         `UPDATE bets
@@ -2408,10 +4118,12 @@ async function handleCashout(req, res) {
         [cashoutMultiplier, payout, new Date(), bet.id]
       );
 
-      await conn.query("UPDATE wallets SET balance = ? WHERE user_id = ?", [newWalletBalance, auth.id]);
+      const payoutOut = await applyBetPayoutWithBonusWithConn(conn, auth.id, bet, payout);
       await conn.query(
-        "UPDATE house_state SET bankroll = ?, total_payout = ?, total_profit = ? WHERE id = 1",
-        [newHouseBankroll, newTotalPayout, newTotalProfit]
+        `UPDATE house_state
+         SET bankroll = ?, total_payout = ?, total_profit = ?, profit_protection_peak = ?
+         WHERE id = 1`,
+        [newHouseBankroll, newTotalPayout, newTotalProfit, newProfitProtectionPeak]
       );
       await conn.query(
         "UPDATE rounds SET settled_payout = settled_payout + ? WHERE id = ?",
@@ -2422,7 +4134,15 @@ async function handleCashout(req, res) {
       await conn.query(
         `INSERT INTO wallet_ledger (user_id, actor, direction, amount, balance_after, ref_type, ref_id, note)
          VALUES (?, 'user', 'credit', ?, ?, 'bet_cashout', ?, ?)`,
-        [auth.id, payout, newWalletBalance, refId, `Manual cashout @ ${cashoutMultiplier}x`]
+        [
+          auth.id,
+          payoutOut.cashCredit,
+          payoutOut.cashBalance,
+          refId,
+          payoutOut.bonusCredit > 0
+            ? `Manual cashout @ ${cashoutMultiplier}x (cash ${payoutOut.cashCredit}, bonus ${payoutOut.bonusCredit})`
+            : `Manual cashout @ ${cashoutMultiplier}x`,
+        ]
       );
       await conn.query(
         `INSERT INTO wallet_ledger (user_id, actor, direction, amount, balance_after, ref_type, ref_id, note)
@@ -2434,7 +4154,8 @@ async function handleCashout(req, res) {
         betId: Number(bet.id),
         cashoutMultiplier,
         payout,
-        balance: newWalletBalance,
+        balance: payoutOut.cashBalance,
+        bonusBalance: payoutOut.bonusBalance,
       };
     });
 
@@ -2452,38 +4173,6 @@ async function handleCashout(req, res) {
   }
 }
 
-async function handleMyBets(req, res) {
-  const auth = requireUser(req, res);
-  if (!auth) return;
-
-  const limit = clamp(Number(new URL(req.url, `http://${req.headers.host}`).searchParams.get("limit")) || 40, 1, 100);
-  const [rows] = await pool.query(
-    `SELECT b.id, b.round_id, b.amount, b.auto_cashout, b.status, b.cashout_multiplier, b.payout, b.created_at, b.settled_at,
-            r.nonce, r.crash_point
-     FROM bets b
-     JOIN rounds r ON r.id = b.round_id
-     WHERE b.user_id = ?
-     ORDER BY b.id DESC
-     LIMIT ?`,
-    [auth.id, limit]
-  );
-
-  json(res, 200, {
-    bets: rows.map((r) => ({
-      id: Number(r.id),
-      roundId: Number(r.round_id),
-      nonce: Number(r.nonce),
-      amount: asNumber(r.amount),
-      autoCashout: r.auto_cashout === null ? null : asNumber(r.auto_cashout),
-      status: r.status,
-      cashoutMultiplier: r.cashout_multiplier === null ? null : asNumber(r.cashout_multiplier),
-      payout: asNumber(r.payout),
-      crashPoint: asNumber(r.crash_point),
-      createdAt: new Date(r.created_at).getTime(),
-      settledAt: r.settled_at ? new Date(r.settled_at).getTime() : null,
-    })),
-  });
-}
 
 async function handleRoundStartCompat(req, res) {
   await maybeAdvanceRound();
@@ -2508,6 +4197,7 @@ async function handleRoundStartCompat(req, res) {
     houseEdgePercent,
     previousRound: null,
     nextServerSeedHash: `nonce:${round.nonce + 1}`,
+    crashCap: round.crashCap || round.crashPoint,
     roundStatus: round.status,
     waitStartsAt: round.waitStartsAtMs,
     runStartsAt: round.runStartsAtMs,
@@ -2536,7 +4226,6 @@ function handleRoundVerifyCompat(req, res) {
         hashMatches: true,
         crashWithinCap,
         computedHash: `nonce:${nonce}`,
-        computedCrashPointCap: computedCrashPoint,
       });
     })
     .catch((err) => {
@@ -2552,7 +4241,9 @@ async function handleAdminNextCrashes(req, res, urlObj) {
 
   const startNonce = current ? current.nonce : 1;
   if (current) {
-    const sequenceCap = crashPointFromNonce(current.nonce);
+    const sequenceCap = Number.isFinite(Number(current.crashCap))
+      ? Number(current.crashCap)
+      : crashPointFromNonce(current.nonce);
     values.push({
       nonce: current.nonce,
       sequenceIndex: ((current.nonce - 1) % FIXED_CRASH_POINTS.length) + 1,
@@ -2587,7 +4278,9 @@ async function handleAdminNextCrashes(req, res, urlObj) {
         id: current.id,
         nonce: current.nonce,
         crashPoint: current.crashPoint,
-        sequenceCap: crashPointFromNonce(current.nonce),
+        sequenceCap: Number.isFinite(Number(current.crashCap))
+          ? Number(current.crashCap)
+          : crashPointFromNonce(current.nonce),
         actualCrashPoint: current.crashPoint,
         status: current.status,
       }
@@ -2607,7 +4300,9 @@ async function handleAdminMetrics(_req, res) {
   const [[usersRow]] = await pool.query("SELECT COUNT(*) AS users FROM users");
   const [[openBetsRow]] = await pool.query("SELECT COUNT(*) AS openBets, COALESCE(SUM(amount),0) AS openStake FROM bets WHERE status = 'placed'");
   const [[liabilityRow]] = await pool.query("SELECT COALESCE(SUM(potential_payout),0) AS openLiability FROM bets WHERE status = 'placed'");
-  const [[walletsRow]] = await pool.query("SELECT COALESCE(SUM(balance),0) AS totalUserBalances FROM wallets");
+  const [[walletsRow]] = await pool.query(
+    "SELECT COALESCE(SUM(balance),0) AS totalUserBalances, COALESCE(SUM(bonus_balance),0) AS totalBonusBalances FROM wallets"
+  );
   const [[todayRow]] = await pool.query(
     `SELECT
       COALESCE(SUM(amount),0) AS totalBetAmount,
@@ -2621,6 +4316,8 @@ async function handleAdminMetrics(_req, res) {
   const totalWagered = round2(asNumber(house.total_wagered));
   const totalPayout = round2(asNumber(house.total_payout));
   const totalProfit = round2(asNumber(house.total_profit));
+  const profitProtectionPeak = round2(Math.max(0, asNumber(house.profit_protection_peak, totalProfit)));
+  const profitProtectionFloor = round2(profitProtectionPeak * PROFIT_PROTECTION_RATIO);
   const ownerIncomeBalance = round2(asNumber(house.owner_income_balance, 0));
   const ownerIncomeWithdrawn = round2(asNumber(house.owner_income_withdrawn, 0));
   const ownerLastSweepAt = house.owner_last_sweep_at ? new Date(house.owner_last_sweep_at).getTime() : null;
@@ -2644,6 +4341,10 @@ async function handleAdminMetrics(_req, res) {
       totalWagered,
       totalPayout,
       totalProfit,
+      profitProtectionRatioPercent: round2(PROFIT_PROTECTION_RATIO * 100),
+      profitProtectionPeak,
+      profitProtectionFloor,
+      adminWithdrawLockedPhone: `0${ADMIN_WITHDRAW_LOCKED_PHONE.slice(3)}`,
       ownerIncomeBalance,
       ownerIncomeWithdrawn,
       ownerLastSweepAt,
@@ -2659,6 +4360,11 @@ async function handleAdminMetrics(_req, res) {
       marginFloorPercent: asNumber(house.margin_floor_percent, RISK_MARGIN_FLOOR_PERCENT),
       liquidityFloorAmount: round2(asNumber(house.liquidity_floor_amount, RISK_LIQUIDITY_FLOOR_KES)),
       dailyMaxLossCap: round2(asNumber(house.daily_max_loss_cap, RISK_DAILY_MAX_LOSS_KES)),
+      referralDepositBonusEnabled: asNumber(house.referral_deposit_bonus_enabled, 1) === 1,
+      referralDepositBonusRatePercent: round2(asNumber(house.referral_deposit_bonus_rate, REFERRAL_DEPOSIT_BONUS_RATE) * 100),
+      referralDepositBonusMaxDeposits: Math.max(1, Math.floor(asNumber(house.referral_deposit_bonus_max_deposits, REFERRAL_DEPOSIT_BONUS_MAX_DEPOSITS))),
+      bonusWagerMultiplier: round2(asNumber(house.bonus_wager_multiplier, BONUS_WAGER_MULTIPLIER)),
+      bonusExpiryDays: Math.max(1, Math.floor(asNumber(house.bonus_expiry_days, BONUS_EXPIRY_DAYS))),
       dailyLossOverrideUntil: house.daily_loss_override_until
         ? new Date(house.daily_loss_override_until).getTime()
         : null,
@@ -2670,13 +4376,16 @@ async function handleAdminMetrics(_req, res) {
       openLiability,
       bankrollAfterOpenLiability: round2(bankroll - openLiability),
       totalUserBalances: round2(asNumber(walletsRow.totalUserBalances)),
+      totalBonusBalances: round2(asNumber(walletsRow.totalBonusBalances)),
       currentRound: current
         ? {
           id: current.id,
           nonce: current.nonce,
           status: current.status,
           crashPoint: current.crashPoint,
-          sequenceCap: crashPointFromNonce(current.nonce),
+          sequenceCap: Number.isFinite(Number(current.crashCap))
+            ? Number(current.crashCap)
+            : crashPointFromNonce(current.nonce),
           actualCrashPoint: current.crashPoint,
           waitStartsAt: current.waitStartsAtMs,
           runStartsAt: current.runStartsAtMs,
@@ -2722,6 +4431,18 @@ async function handleAdminGrowthMetrics(_req, res) {
     const [[pointsRow]] = await pool.query(
       "SELECT COALESCE(SUM(points_balance),0) AS pointsOutstanding, COALESCE(SUM(lifetime_points),0) AS lifetimePoints FROM growth_users"
     );
+    const [[bonusWalletsRow]] = await pool.query(
+      "SELECT COALESCE(SUM(bonus_balance),0) AS bonusOutstanding, COALESCE(SUM(bonus_rollover_remaining),0) AS bonusRolloverOutstanding FROM wallets"
+    );
+    const [[refBonusRow]] = await pool.query(
+      `SELECT COUNT(*) AS bonusCount, COALESCE(SUM(bonus_amount),0) AS bonusIssued
+       FROM referral_deposit_bonus`
+    );
+    const [[refBonusActiveRow]] = await pool.query(
+      `SELECT COUNT(*) AS activeCount, COALESCE(SUM(bonus_amount),0) AS activeAmount
+       FROM referral_deposit_bonus
+       WHERE status = 'active'`
+    );
     const [leaders] = await pool.query(
       `SELECT g.user_id, g.lifetime_points, g.streak_days, u.phone
        FROM growth_users g
@@ -2741,6 +4462,12 @@ async function handleAdminGrowthMetrics(_req, res) {
         firstDepositAwardsToday: Number(firstDepositTodayRow.firstDepositAwardsToday || 0),
         pointsOutstanding: Number(pointsRow.pointsOutstanding || 0),
         lifetimePoints: Number(pointsRow.lifetimePoints || 0),
+        bonusOutstanding: round2(asNumber(bonusWalletsRow.bonusOutstanding, 0)),
+        bonusRolloverOutstanding: round2(asNumber(bonusWalletsRow.bonusRolloverOutstanding, 0)),
+        referralDepositBonusIssuedCount: Number(refBonusRow.bonusCount || 0),
+        referralDepositBonusIssuedAmount: round2(asNumber(refBonusRow.bonusIssued, 0)),
+        referralDepositBonusActiveCount: Number(refBonusActiveRow.activeCount || 0),
+        referralDepositBonusActiveAmount: round2(asNumber(refBonusActiveRow.activeAmount, 0)),
         leaders: leaders.map((row, idx) => ({
           rank: idx + 1,
           user: maskPhoneForBoard(row.phone),
@@ -2752,6 +4479,593 @@ async function handleAdminGrowthMetrics(_req, res) {
     });
   } catch (err) {
     json(res, 500, { error: err.message || "Growth metrics unavailable" });
+  }
+}
+
+async function handleAdminKpis(_req, res) {
+  try {
+    const now = nowMs();
+    const windowStart = new Date(now - 24 * 60 * 60 * 1000);
+
+    const [[signupRow]] = await pool.query(
+      "SELECT COUNT(*) AS signups24h FROM users WHERE created_at >= ?",
+      [windowStart]
+    );
+    const [[depositRow]] = await pool.query(
+      `SELECT
+         COUNT(*) AS deposits24hCount,
+         COALESCE(SUM(amount),0) AS deposits24hAmount,
+         COUNT(DISTINCT user_id) AS depositUsers24h
+       FROM wallet_ledger
+       WHERE user_id IS NOT NULL
+         AND ref_type = 'deposit'
+         AND created_at >= ?`,
+      [windowStart]
+    );
+    const [[withdrawRow]] = await pool.query(
+      `SELECT
+         COUNT(*) AS withdrawals24hCount,
+         COALESCE(SUM(amount),0) AS withdrawals24hAmount,
+         COUNT(DISTINCT user_id) AS withdrawUsers24h
+       FROM wallet_ledger
+       WHERE user_id IS NOT NULL
+         AND ref_type = 'withdraw'
+         AND created_at >= ?`,
+      [windowStart]
+    );
+    const [[bettorRow]] = await pool.query(
+      "SELECT COUNT(DISTINCT user_id) AS bettors24h FROM bets WHERE created_at >= ?",
+      [windowStart]
+    );
+    const [[activeRow]] = await pool.query(
+      `SELECT COUNT(DISTINCT user_id) AS activeUsers24h
+       FROM (
+         SELECT user_id FROM bets WHERE created_at >= ?
+         UNION
+         SELECT user_id FROM wallet_ledger WHERE user_id IS NOT NULL AND created_at >= ?
+         UNION
+         SELECT user_id FROM feedback_messages WHERE user_id IS NOT NULL AND created_at >= ?
+       ) x`,
+      [windowStart, windowStart, windowStart]
+    );
+    const [[firstDepositRow]] = await pool.query(
+      `SELECT COUNT(*) AS firstDepositors24h
+       FROM (
+         SELECT user_id, MIN(created_at) AS first_dep_at
+         FROM wallet_ledger
+         WHERE user_id IS NOT NULL AND ref_type = 'deposit'
+         GROUP BY user_id
+       ) t
+       WHERE t.first_dep_at >= ?`,
+      [windowStart]
+    );
+    const [[openFeedbackRow]] = await pool.query(
+      "SELECT COUNT(*) AS openFeedbackCount FROM feedback_messages WHERE status = 'open'"
+    );
+
+    const signups24h = Number(signupRow?.signups24h || 0);
+    const depositUsers24h = Number(depositRow?.depositUsers24h || 0);
+    const withdrawUsers24h = Number(withdrawRow?.withdrawUsers24h || 0);
+    const bettors24h = Number(bettorRow?.bettors24h || 0);
+    const activeUsers24h = Number(activeRow?.activeUsers24h || 0);
+    const depositConversionRate = signups24h > 0 ? round2((depositUsers24h / signups24h) * 100) : 0;
+    const betActivationRate = activeUsers24h > 0 ? round2((bettors24h / activeUsers24h) * 100) : 0;
+    const withdrawalRate = depositUsers24h > 0 ? round2((withdrawUsers24h / depositUsers24h) * 100) : 0;
+
+    json(res, 200, {
+      kpis: {
+        signups24h,
+        activeUsers24h,
+        bettors24h,
+        firstDepositors24h: Number(firstDepositRow?.firstDepositors24h || 0),
+        deposits24hCount: Number(depositRow?.deposits24hCount || 0),
+        deposits24hAmount: round2(asNumber(depositRow?.deposits24hAmount, 0)),
+        depositUsers24h,
+        withdrawals24hCount: Number(withdrawRow?.withdrawals24hCount || 0),
+        withdrawals24hAmount: round2(asNumber(withdrawRow?.withdrawals24hAmount, 0)),
+        withdrawUsers24h,
+        openFeedbackCount: Number(openFeedbackRow?.openFeedbackCount || 0),
+        depositConversionRate,
+        betActivationRate,
+        withdrawalRate,
+      },
+      windowHours: 24,
+      serverTime: now,
+    });
+  } catch (err) {
+    json(res, 500, { error: err.message || "KPI metrics unavailable" });
+  }
+}
+
+async function handleAdminAuditList(_req, res, urlObj) {
+  try {
+    const limit = clamp(Number(urlObj.searchParams.get("limit")) || 180, 20, 500);
+    const actionFilter = String(urlObj.searchParams.get("action") || "").trim().slice(0, 64);
+    const actorFilter = String(urlObj.searchParams.get("actor") || "").trim().slice(0, 64);
+    let rows = [];
+
+    if (actionFilter) {
+      const [filtered] = await pool.query(
+        `SELECT id, actor, action, target_type, target_id, details, ip, created_at
+         FROM admin_audit_log
+         WHERE action = ?
+         ORDER BY id DESC
+         LIMIT ?`,
+        [actionFilter, limit]
+      );
+      rows = filtered;
+    } else if (actorFilter) {
+      const [filtered] = await pool.query(
+        `SELECT id, actor, action, target_type, target_id, details, ip, created_at
+         FROM admin_audit_log
+         WHERE actor = ?
+         ORDER BY id DESC
+         LIMIT ?`,
+        [actorFilter, limit]
+      );
+      rows = filtered;
+    } else {
+      const [allRows] = await pool.query(
+        `SELECT id, actor, action, target_type, target_id, details, ip, created_at
+         FROM admin_audit_log
+         ORDER BY id DESC
+         LIMIT ?`,
+        [limit]
+      );
+      rows = allRows;
+    }
+
+    json(res, 200, {
+      rows: rows.map((row) => ({
+        id: Number(row.id),
+        actor: String(row.actor || ""),
+        action: String(row.action || ""),
+        targetType: row.target_type ? String(row.target_type) : null,
+        targetId: row.target_id ? String(row.target_id) : null,
+        details: parseAuditDetails(row.details),
+        ip: row.ip ? String(row.ip) : null,
+        createdAt: row.created_at ? new Date(row.created_at).getTime() : null,
+      })),
+      limit,
+      serverTime: nowMs(),
+    });
+  } catch (err) {
+    json(res, 500, { error: err.message || "Audit log unavailable" });
+  }
+}
+
+async function handleAdminRegisteredUsers(_req, res, urlObj) {
+  try {
+    const limit = clamp(Number(urlObj.searchParams.get("limit")) || 180, 1, 1000);
+    const now = nowMs();
+    const onlineIds = getOnlineUserIds(now);
+    const [[house]] = await pool.query(
+      "SELECT referral_deposit_bonus_max_deposits FROM house_state WHERE id = 1 LIMIT 1"
+    );
+    const maxEligibleDeposits = Math.max(
+      1,
+      Math.floor(asNumber(house?.referral_deposit_bonus_max_deposits, REFERRAL_DEPOSIT_BONUS_MAX_DEPOSITS))
+    );
+
+    const [[totalUsersRow]] = await pool.query("SELECT COUNT(*) AS totalUsers FROM users");
+    const [rows] = await pool.query(
+      `SELECT u.id, u.phone, u.created_at,
+              u.account_state, u.account_state_note, u.account_state_until, u.account_state_changed_at, u.account_state_changed_by,
+              COALESCE(w.balance,0) AS balance,
+              COALESCE(w.bonus_balance,0) AS bonus_balance,
+              g.referral_code,
+              g.referred_by_code,
+              COALESCE(g.total_referred_users,0) AS total_referred_users,
+              COALESCE(g.total_referred_qualified,0) AS total_referred_qualified,
+              COALESCE(rb.total_bonus_count,0) AS referral_bonus_total_count,
+              COALESCE(rb.total_bonus_amount,0) AS referral_bonus_total_amount,
+              COALESCE(rb.claimed_bonus_amount,0) AS referral_bonus_claimed_amount,
+              COALESCE(rb.active_bonus_count,0) AS referral_bonus_active_count,
+              COALESCE(rb.active_bonus_amount,0) AS referral_bonus_active_amount,
+              rb.last_bonus_created_at
+       FROM users u
+       LEFT JOIN wallets w ON w.user_id = u.id
+       LEFT JOIN growth_users g ON g.user_id = u.id
+       LEFT JOIN (
+         SELECT
+           referrer_user_id,
+           COUNT(*) AS total_bonus_count,
+           COALESCE(SUM(bonus_amount),0) AS total_bonus_amount,
+           COALESCE(SUM(CASE WHEN status = 'claimed' THEN bonus_amount ELSE 0 END),0) AS claimed_bonus_amount,
+           COALESCE(SUM(CASE WHEN status = 'active' THEN bonus_amount ELSE 0 END),0) AS active_bonus_amount,
+           SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active_bonus_count,
+           MAX(created_at) AS last_bonus_created_at
+         FROM referral_deposit_bonus
+         GROUP BY referrer_user_id
+       ) rb ON rb.referrer_user_id = u.id
+       ORDER BY u.id DESC
+       LIMIT ?`,
+      [limit]
+    );
+
+    let onlineInList = 0;
+    const users = rows.map((row) => {
+      const id = Number(row.id);
+      const session = activeUserSessions.get(id) || null;
+      const lastSeenAt = session ? Number(session.lastSeenAt || 0) : null;
+      const isOnline = onlineIds.has(id);
+      const rawState = normalizeAccountState(row.account_state);
+      const untilAtMs = row.account_state_until ? new Date(row.account_state_until).getTime() : null;
+      const effectiveState = rawState === ACCOUNT_STATE_TEMP_BAN
+        && Number.isFinite(untilAtMs)
+        && untilAtMs <= now
+        ? ACCOUNT_STATE_ACTIVE
+        : rawState;
+      if (isOnline) onlineInList += 1;
+      return {
+        id,
+        phone: String(row.phone || ""),
+        balance: round2(asNumber(row.balance, 0)),
+        bonusBalance: round2(asNumber(row.bonus_balance, 0)),
+        referralCode: String(row.referral_code || ""),
+        referredByCode: String(row.referred_by_code || ""),
+        referralsCount: Number(row.total_referred_users || 0),
+        qualifiedReferrals: Number(row.total_referred_qualified || 0),
+        referralBonusEligibleUsed: Number(row.referral_bonus_total_count || 0),
+        referralBonusTotalAmount: round2(asNumber(row.referral_bonus_total_amount, 0)),
+        referralBonusClaimedAmount: round2(asNumber(row.referral_bonus_claimed_amount, 0)),
+        referralBonusActiveCount: Number(row.referral_bonus_active_count || 0),
+        referralBonusActiveAmount: round2(asNumber(row.referral_bonus_active_amount, 0)),
+        referralLastActivityAt: row.last_bonus_created_at ? new Date(row.last_bonus_created_at).getTime() : null,
+        createdAt: row.created_at ? new Date(row.created_at).getTime() : null,
+        accountState: effectiveState,
+        accountStateNote: sanitizeAccountStateNote(row.account_state_note),
+        accountStateUntil: Number.isFinite(untilAtMs) ? untilAtMs : null,
+        accountStateChangedAt: row.account_state_changed_at ? new Date(row.account_state_changed_at).getTime() : null,
+        accountStateChangedBy: row.account_state_changed_by ? String(row.account_state_changed_by) : null,
+        online: isOnline,
+        lastSeenAt: Number.isFinite(lastSeenAt) ? lastSeenAt : null,
+      };
+    });
+
+    json(res, 200, {
+      users,
+      summary: {
+        totalUsers: Number(totalUsersRow?.totalUsers || 0),
+        onlineNow: onlineIds.size,
+        onlineInList,
+        maxEligibleDeposits,
+      },
+      serverTime: now,
+    });
+  } catch (err) {
+    json(res, 500, { error: err.message || "Registered users unavailable" });
+  }
+}
+
+async function findUserBySelectorWithConn(conn, selector, opts = {}) {
+  const forUpdate = opts.forUpdate === true;
+  const userId = Number(selector?.userId);
+  const phone = normalizePhone(selector?.phone || "");
+  if (!Number.isInteger(userId) && !phone) return null;
+  const lock = forUpdate ? " FOR UPDATE" : "";
+  let rows = [];
+  if (Number.isInteger(userId) && userId > 0) {
+    [rows] = await conn.query(
+      `SELECT id, phone FROM users WHERE id = ? LIMIT 1${lock}`,
+      [userId]
+    );
+  } else if (phone) {
+    [rows] = await conn.query(
+      `SELECT id, phone FROM users WHERE phone = ? LIMIT 1${lock}`,
+      [phone]
+    );
+  }
+  if (!rows.length) return null;
+  return {
+    id: Number(rows[0].id),
+    phone: String(rows[0].phone || ""),
+  };
+}
+
+function buildAccountStatusNotificationMessage(state, note, untilAt) {
+  const cleanState = normalizeAccountState(state);
+  const cleanNote = sanitizeAccountStateNote(note);
+  if (cleanState === ACCOUNT_STATE_ACTIVE) {
+    return cleanNote
+      ? `Your account access has been restored. Note: ${cleanNote}`
+      : "Your account access has been restored. You can continue using CrashLift.";
+  }
+  if (cleanState === ACCOUNT_STATE_REVIEW) {
+    return cleanNote
+      ? `Your account is under review: ${cleanNote}`
+      : "Your account is under review. Please wait for an admin update.";
+  }
+  if (cleanState === ACCOUNT_STATE_TEMP_BAN) {
+    const untilText = formatUtcDateTime(untilAt);
+    if (untilText && cleanNote) return `Your account is temporarily suspended until ${untilText}: ${cleanNote}`;
+    if (untilText) return `Your account is temporarily suspended until ${untilText}.`;
+    if (cleanNote) return `Your account is temporarily suspended: ${cleanNote}`;
+    return "Your account is temporarily suspended.";
+  }
+  return cleanNote
+    ? `Your account is permanently suspended: ${cleanNote}`
+    : "Your account is permanently suspended. Contact support for help.";
+}
+
+async function handleAdminUserActivity(_req, res, urlObj) {
+  try {
+    const selector = {
+      userId: Number(urlObj.searchParams.get("userId")),
+      phone: String(urlObj.searchParams.get("phone") || ""),
+    };
+    const limit = clamp(Number(urlObj.searchParams.get("limit")) || 220, 20, 800);
+    const selected = await findUserBySelectorWithConn(pool, selector, { forUpdate: false });
+    if (!selected) {
+      json(res, 404, { error: "User not found" });
+      return;
+    }
+
+    await getUserAccountState(selected.id, { autoLiftExpired: true });
+    const [userRows] = await pool.query(
+      `SELECT u.id, u.phone, u.created_at,
+              u.account_state, u.account_state_note, u.account_state_until, u.account_state_changed_at, u.account_state_changed_by,
+              COALESCE(w.balance,0) AS balance,
+              COALESCE(w.bonus_balance,0) AS bonus_balance,
+              COALESCE(w.bonus_rollover_remaining,0) AS bonus_rollover_remaining,
+              g.referral_code, g.referred_by_code,
+              COALESCE(g.total_referred_users,0) AS total_referred_users,
+              COALESCE(g.total_referred_qualified,0) AS total_referred_qualified
+       FROM users u
+       LEFT JOIN wallets w ON w.user_id = u.id
+       LEFT JOIN growth_users g ON g.user_id = u.id
+       WHERE u.id = ?
+       LIMIT 1`,
+      [selected.id]
+    );
+    if (!userRows.length) {
+      json(res, 404, { error: "User not found" });
+      return;
+    }
+
+    const userRow = userRows[0];
+    const stateRaw = normalizeAccountState(userRow.account_state);
+    const stateUntilMs = userRow.account_state_until ? new Date(userRow.account_state_until).getTime() : null;
+    const state = stateRaw === ACCOUNT_STATE_TEMP_BAN
+      && Number.isFinite(stateUntilMs)
+      && stateUntilMs <= nowMs()
+      ? ACCOUNT_STATE_ACTIVE
+      : stateRaw;
+
+    const [betRows] = await pool.query(
+      `SELECT id, round_id, status, amount, payout, auto_cashout, cashout_multiplier, created_at, settled_at
+       FROM bets
+       WHERE user_id = ?
+       ORDER BY id DESC
+       LIMIT ?`,
+      [selected.id, limit]
+    );
+    const [ledgerRows] = await pool.query(
+      `SELECT id, direction, amount, balance_after, ref_type, ref_id, note, created_at
+       FROM wallet_ledger
+       WHERE user_id = ?
+       ORDER BY id DESC
+       LIMIT ?`,
+      [selected.id, limit]
+    );
+    const [feedbackRows] = await pool.query(
+      `SELECT id, category, status, message, admin_note, created_at, resolved_at
+       FROM feedback_messages
+       WHERE user_id = ?
+       ORDER BY id DESC
+       LIMIT ?`,
+      [selected.id, Math.max(20, Math.floor(limit / 2))]
+    );
+    const [[betStats]] = await pool.query(
+      `SELECT COUNT(*) AS total_bets,
+              COALESCE(SUM(amount),0) AS total_wagered,
+              COALESCE(SUM(payout),0) AS total_payout
+       FROM bets
+       WHERE user_id = ?`,
+      [selected.id]
+    );
+    const [[walletStats]] = await pool.query(
+      `SELECT
+        COALESCE(SUM(CASE WHEN ref_type = 'deposit' THEN amount ELSE 0 END),0) AS total_deposits,
+        COALESCE(SUM(CASE WHEN ref_type = 'withdraw' THEN amount ELSE 0 END),0) AS total_withdrawals,
+        SUM(CASE WHEN ref_type = 'deposit' THEN 1 ELSE 0 END) AS deposit_count,
+        SUM(CASE WHEN ref_type = 'withdraw' THEN 1 ELSE 0 END) AS withdrawal_count
+       FROM wallet_ledger
+       WHERE user_id = ?`,
+      [selected.id]
+    );
+
+    const activity = [];
+    for (const row of betRows) {
+      activity.push({
+        id: `bet-${Number(row.id)}`,
+        source: "bet",
+        type: String(row.status || "placed"),
+        amount: round2(asNumber(row.amount, 0)),
+        payout: round2(asNumber(row.payout, 0)),
+        note: `Round ${Number(row.round_id || 0)} | ${String(row.status || "placed")}`
+          + (row.cashout_multiplier ? ` @ ${round2(asNumber(row.cashout_multiplier, 0)).toFixed(2)}x` : ""),
+        at: row.settled_at ? new Date(row.settled_at).getTime() : new Date(row.created_at).getTime(),
+      });
+    }
+    for (const row of ledgerRows) {
+      activity.push({
+        id: `ledger-${Number(row.id)}`,
+        source: "wallet",
+        type: String(row.ref_type || "wallet"),
+        direction: String(row.direction || ""),
+        amount: round2(asNumber(row.amount, 0)),
+        balanceAfter: round2(asNumber(row.balance_after, 0)),
+        note: String(row.note || ""),
+        refId: String(row.ref_id || ""),
+        at: row.created_at ? new Date(row.created_at).getTime() : nowMs(),
+      });
+    }
+    for (const row of feedbackRows) {
+      activity.push({
+        id: `feedback-${Number(row.id)}`,
+        source: "feedback",
+        type: String(row.status || "open"),
+        note: `[${String(row.category || "general")}] ${String(row.message || "").slice(0, 220)}`,
+        adminNote: row.admin_note ? String(row.admin_note) : "",
+        at: row.resolved_at ? new Date(row.resolved_at).getTime() : new Date(row.created_at).getTime(),
+      });
+    }
+    activity.sort((a, b) => Number(b.at || 0) - Number(a.at || 0));
+
+    const onlineIds = getOnlineUserIds(nowMs());
+    const session = activeUserSessions.get(Number(selected.id)) || null;
+    const lastSeenAt = session ? Number(session.lastSeenAt || 0) : null;
+
+    json(res, 200, {
+      user: {
+        id: Number(userRow.id),
+        phone: String(userRow.phone || ""),
+        createdAt: userRow.created_at ? new Date(userRow.created_at).getTime() : null,
+        online: onlineIds.has(Number(userRow.id)),
+        lastSeenAt: Number.isFinite(lastSeenAt) ? lastSeenAt : null,
+        balance: round2(asNumber(userRow.balance, 0)),
+        bonusBalance: round2(asNumber(userRow.bonus_balance, 0)),
+        bonusRolloverRemaining: round2(asNumber(userRow.bonus_rollover_remaining, 0)),
+        referralCode: String(userRow.referral_code || ""),
+        referredByCode: String(userRow.referred_by_code || ""),
+        referralsCount: Number(userRow.total_referred_users || 0),
+        qualifiedReferrals: Number(userRow.total_referred_qualified || 0),
+        accountState: state,
+        accountStateNote: sanitizeAccountStateNote(userRow.account_state_note),
+        accountStateUntil: Number.isFinite(stateUntilMs) ? stateUntilMs : null,
+        accountStateChangedAt: userRow.account_state_changed_at ? new Date(userRow.account_state_changed_at).getTime() : null,
+        accountStateChangedBy: userRow.account_state_changed_by ? String(userRow.account_state_changed_by) : null,
+      },
+      stats: {
+        totalBets: Number(betStats?.total_bets || 0),
+        totalWagered: round2(asNumber(betStats?.total_wagered, 0)),
+        totalPayout: round2(asNumber(betStats?.total_payout, 0)),
+        depositCount: Number(walletStats?.deposit_count || 0),
+        withdrawalCount: Number(walletStats?.withdrawal_count || 0),
+        totalDeposits: round2(asNumber(walletStats?.total_deposits, 0)),
+        totalWithdrawals: round2(asNumber(walletStats?.total_withdrawals, 0)),
+      },
+      activity: activity.slice(0, limit),
+      serverTime: nowMs(),
+    });
+  } catch (err) {
+    json(res, 500, { error: err.message || "User activity unavailable" });
+  }
+}
+
+async function handleAdminUserAccountStateUpdate(req, res) {
+  try {
+    const body = await readJsonBody(req);
+    const rawAction = String(body?.action || "").trim().toLowerCase();
+    const action = (
+      rawAction === "review" || rawAction === "under_review"
+        ? "review"
+        : rawAction === "temp_ban" || rawAction === "temp" || rawAction === "temporary"
+          ? "temp_ban"
+          : rawAction === "perm_ban" || rawAction === "permanent" || rawAction === "ban"
+            ? "perm_ban"
+            : rawAction === "lift" || rawAction === "unban" || rawAction === "active" || rawAction === "restore"
+              ? "lift"
+              : null
+    );
+    if (!action) {
+      json(res, 400, { error: "Invalid account action" });
+      return;
+    }
+    const userId = Number(body?.userId);
+    const phone = String(body?.phone || "");
+    const requestedDurationHours = Number(body?.durationHours);
+    const durationHours = clamp(
+      Number.isFinite(requestedDurationHours) ? requestedDurationHours : 24,
+      1,
+      24 * 365
+    );
+    const note = sanitizeAccountStateNote(body?.note);
+
+    const out = await withTransaction(async (conn) => {
+      const selected = await findUserBySelectorWithConn(conn, { userId, phone }, { forUpdate: true });
+      if (!selected) {
+        const err = new Error("User not found");
+        err.code = "USER_NOT_FOUND";
+        throw err;
+      }
+
+      let nextState = ACCOUNT_STATE_ACTIVE;
+      let nextNote = note;
+      let nextUntilAt = null;
+      if (action === "review") {
+        nextState = ACCOUNT_STATE_REVIEW;
+        if (!nextNote) nextNote = "Security review in progress.";
+      } else if (action === "temp_ban") {
+        nextState = ACCOUNT_STATE_TEMP_BAN;
+        nextUntilAt = new Date(nowMs() + durationHours * 60 * 60 * 1000);
+        if (!nextNote) nextNote = "Temporary suspension applied.";
+      } else if (action === "perm_ban") {
+        nextState = ACCOUNT_STATE_PERM_BAN;
+        if (!nextNote) nextNote = "Account permanently suspended.";
+      } else {
+        nextState = ACCOUNT_STATE_ACTIVE;
+        nextUntilAt = null;
+      }
+
+      const changedAt = new Date();
+      const changedBy = `admin:${ADMIN_USERNAME}`;
+      await conn.query(
+        `UPDATE users
+         SET account_state = ?, account_state_note = ?, account_state_until = ?,
+             account_state_changed_at = ?, account_state_changed_by = ?
+         WHERE id = ?`,
+        [nextState, nextNote, nextUntilAt, changedAt, changedBy, selected.id]
+      );
+
+      const notifMessage = buildAccountStatusNotificationMessage(nextState, nextNote, nextUntilAt);
+      await conn.query(
+        `INSERT INTO notifications (scope, target_user_id, title, message, created_at)
+         VALUES ('user', ?, ?, ?, ?)`,
+        [selected.id, "Account Update", notifMessage, changedAt]
+      );
+
+      return {
+        id: selected.id,
+        phone: selected.phone,
+        state: nextState,
+        note: nextNote,
+        untilAt: nextUntilAt ? nextUntilAt.getTime() : null,
+        changedAt: changedAt.getTime(),
+        changedBy,
+        message: notifMessage,
+      };
+    });
+
+    if (out.state !== ACCOUNT_STATE_ACTIVE) {
+      activeUserSessions.delete(Number(out.id));
+    }
+    await insertAdminAudit({
+      actor: `admin:${ADMIN_USERNAME}`,
+      action: "user.account_state.update",
+      targetType: "user",
+      targetId: out.id,
+      ip: normalizeIp(getClientIp(req)),
+      details: {
+        state: out.state,
+        note: out.note || null,
+        untilAt: out.untilAt,
+        changedBy: out.changedBy,
+      },
+    });
+
+    json(res, 200, {
+      ok: true,
+      account: out,
+      serverTime: nowMs(),
+    });
+  } catch (err) {
+    if (err.code === "USER_NOT_FOUND") {
+      json(res, 404, { error: err.message });
+      return;
+    }
+    json(res, 400, { error: err.message || "Failed to update account state" });
   }
 }
 
@@ -2770,6 +5084,11 @@ async function handleAdminRiskControlsGet(_req, res) {
       marginFloorPercent: asNumber(house.margin_floor_percent, RISK_MARGIN_FLOOR_PERCENT),
       liquidityFloorAmount: round2(asNumber(house.liquidity_floor_amount, RISK_LIQUIDITY_FLOOR_KES)),
       dailyMaxLossCap: round2(asNumber(house.daily_max_loss_cap, RISK_DAILY_MAX_LOSS_KES)),
+      referralDepositBonusEnabled: asNumber(house.referral_deposit_bonus_enabled, 1) === 1,
+      referralDepositBonusRatePercent: round2(asNumber(house.referral_deposit_bonus_rate, REFERRAL_DEPOSIT_BONUS_RATE) * 100),
+      referralDepositBonusMaxDeposits: Math.max(1, Math.floor(asNumber(house.referral_deposit_bonus_max_deposits, REFERRAL_DEPOSIT_BONUS_MAX_DEPOSITS))),
+      bonusWagerMultiplier: round2(asNumber(house.bonus_wager_multiplier, BONUS_WAGER_MULTIPLIER)),
+      bonusExpiryDays: Math.max(1, Math.floor(asNumber(house.bonus_expiry_days, BONUS_EXPIRY_DAYS))),
       dailyLossOverrideUntil: house.daily_loss_override_until
         ? new Date(house.daily_loss_override_until).getTime()
         : null,
@@ -2797,6 +5116,11 @@ async function handleAdminRiskControlsUpdate(req, res) {
       let marginFloorPercent = asNumber(house.margin_floor_percent, RISK_MARGIN_FLOOR_PERCENT);
       let liquidityFloorAmount = round2(asNumber(house.liquidity_floor_amount, RISK_LIQUIDITY_FLOOR_KES));
       let dailyMaxLossCap = round2(asNumber(house.daily_max_loss_cap, RISK_DAILY_MAX_LOSS_KES));
+      let referralDepositBonusEnabled = asNumber(house.referral_deposit_bonus_enabled, 1) === 1 ? 1 : 0;
+      let referralDepositBonusRate = clamp(asNumber(house.referral_deposit_bonus_rate, REFERRAL_DEPOSIT_BONUS_RATE), 0, 1);
+      let referralDepositBonusMaxDeposits = Math.max(1, Math.floor(asNumber(house.referral_deposit_bonus_max_deposits, REFERRAL_DEPOSIT_BONUS_MAX_DEPOSITS)));
+      let bonusWagerMultiplier = Math.max(1, asNumber(house.bonus_wager_multiplier, BONUS_WAGER_MULTIPLIER));
+      let bonusExpiryDays = Math.max(1, Math.floor(asNumber(house.bonus_expiry_days, BONUS_EXPIRY_DAYS)));
       let dailyLossOverrideUntil = house.daily_loss_override_until ? new Date(house.daily_loss_override_until) : null;
 
       if (action === "pause") {
@@ -2820,11 +5144,30 @@ async function handleAdminRiskControlsUpdate(req, res) {
       if (body.dailyMaxLossCap !== undefined) {
         dailyMaxLossCap = round2(Math.max(0, Number(body.dailyMaxLossCap)));
       }
+      if (body.referralDepositBonusEnabled !== undefined) {
+        referralDepositBonusEnabled = body.referralDepositBonusEnabled ? 1 : 0;
+      }
+      if (body.referralDepositBonusRatePercent !== undefined) {
+        referralDepositBonusRate = clamp(Number(body.referralDepositBonusRatePercent) / 100, 0, 1);
+      }
+      if (body.referralDepositBonusMaxDeposits !== undefined) {
+        referralDepositBonusMaxDeposits = Math.max(1, Math.floor(Number(body.referralDepositBonusMaxDeposits)));
+      }
+      if (body.bonusWagerMultiplier !== undefined) {
+        bonusWagerMultiplier = Math.max(1, Number(body.bonusWagerMultiplier));
+      }
+      if (body.bonusExpiryDays !== undefined) {
+        bonusExpiryDays = Math.max(1, Math.floor(Number(body.bonusExpiryDays)));
+      }
 
       if (
         !Number.isFinite(marginFloorPercent)
         || !Number.isFinite(liquidityFloorAmount)
         || !Number.isFinite(dailyMaxLossCap)
+        || !Number.isFinite(referralDepositBonusRate)
+        || !Number.isFinite(referralDepositBonusMaxDeposits)
+        || !Number.isFinite(bonusWagerMultiplier)
+        || !Number.isFinite(bonusExpiryDays)
       ) {
         const err = new Error("Invalid control values");
         err.code = "INVALID_CONTROLS";
@@ -2835,6 +5178,8 @@ async function handleAdminRiskControlsUpdate(req, res) {
         `UPDATE house_state
          SET betting_paused = ?, pause_reason = ?, pause_manual_only = ?,
              margin_floor_percent = ?, liquidity_floor_amount = ?, daily_max_loss_cap = ?,
+             referral_deposit_bonus_enabled = ?, referral_deposit_bonus_rate = ?, referral_deposit_bonus_max_deposits = ?,
+             bonus_wager_multiplier = ?, bonus_expiry_days = ?,
              daily_loss_override_until = ?
          WHERE id = 1`,
         [
@@ -2844,6 +5189,11 @@ async function handleAdminRiskControlsUpdate(req, res) {
           marginFloorPercent,
           liquidityFloorAmount,
           dailyMaxLossCap,
+          referralDepositBonusEnabled,
+          referralDepositBonusRate,
+          referralDepositBonusMaxDeposits,
+          bonusWagerMultiplier,
+          bonusExpiryDays,
           dailyLossOverrideUntil ? dailyLossOverrideUntil : null,
         ]
       );
@@ -2855,8 +5205,21 @@ async function handleAdminRiskControlsUpdate(req, res) {
         marginFloorPercent,
         liquidityFloorAmount,
         dailyMaxLossCap,
+        referralDepositBonusEnabled: referralDepositBonusEnabled === 1,
+        referralDepositBonusRatePercent: round2(referralDepositBonusRate * 100),
+        referralDepositBonusMaxDeposits,
+        bonusWagerMultiplier: round2(bonusWagerMultiplier),
+        bonusExpiryDays,
         dailyLossOverrideUntil: dailyLossOverrideUntil ? dailyLossOverrideUntil.getTime() : null,
       };
+    });
+    await insertAdminAudit({
+      actor: `admin:${ADMIN_USERNAME}`,
+      action: "risk.controls.update",
+      targetType: "house_state",
+      targetId: 1,
+      ip: normalizeIp(getClientIp(req)),
+      details: out,
     });
 
     json(res, 200, { ok: true, controls: out, serverTime: nowMs() });
@@ -2927,6 +5290,14 @@ async function handleAdminOwnerIncomeWithdraw(req, res) {
         ownerIncomeWithdrawn: newOwnerIncomeWithdrawn,
       };
     });
+    await insertAdminAudit({
+      actor: `admin:${ADMIN_USERNAME}`,
+      action: "owner_income.withdraw",
+      targetType: "owner_income_vault",
+      targetId: "house:1",
+      ip: normalizeIp(getClientIp(req)),
+      details: out,
+    });
 
     json(res, 200, { ok: true, withdrawal: out, serverTime: nowMs() });
   } catch (err) {
@@ -2992,57 +5363,280 @@ async function handleAdminOwnerIncomeHistory(_req, res, urlObj) {
   }
 }
 
-function parseBasicAuth(header) {
-  if (typeof header !== "string" || !header.startsWith("Basic ")) return null;
-  const token = header.slice(6).trim();
-  if (!token) return null;
+async function handleAdminBonusVaultGet(_req, res, urlObj) {
   try {
-    const decoded = Buffer.from(token, "base64").toString("utf8");
-    const sep = decoded.indexOf(":");
-    if (sep < 0) return null;
-    return {
-      username: decoded.slice(0, sep),
-      password: decoded.slice(sep + 1),
-    };
-  } catch {
-    return null;
+    const limit = clamp(Math.floor(Number(urlObj.searchParams.get("limit")) || 120), 1, 500);
+    const [[house]] = await pool.query(
+      "SELECT bonus_vault_balance, bonus_vault_withdrawn FROM house_state WHERE id = 1"
+    );
+    const [rows] = await pool.query(
+      `SELECT id, direction, amount, balance_after, note, created_at
+       FROM bonus_vault_ledger
+       ORDER BY id DESC
+       LIMIT ?`,
+      [limit]
+    );
+
+    json(res, 200, {
+      vault: {
+        balance: round2(asNumber(house?.bonus_vault_balance, 0)),
+        withdrawn: round2(asNumber(house?.bonus_vault_withdrawn, 0)),
+      },
+      history: rows.map((row) => ({
+        id: Number(row.id),
+        direction: String(row.direction || "credit"),
+        amount: round2(asNumber(row.amount, 0)),
+        balanceAfter: round2(asNumber(row.balance_after, 0)),
+        note: row.note || null,
+        createdAt: row.created_at ? new Date(row.created_at).getTime() : null,
+      })),
+      limit,
+      serverTime: nowMs(),
+    });
+  } catch (err) {
+    json(res, 500, { error: err.message || "Bonus vault unavailable" });
   }
 }
 
-function requireAdminAuth(req, res) {
-  const ip = getClientIp(req);
-  const now = nowMs();
+async function handleAdminBonusVaultWithdraw(req, res) {
+  try {
+    const body = await readJsonBody(req);
+    const requestedAmount = body && body.amount !== undefined ? Number(body.amount) : null;
+
+    const out = await withTransaction(async (conn) => {
+      const [[house]] = await conn.query(
+        "SELECT bonus_vault_balance, bonus_vault_withdrawn FROM house_state WHERE id = 1 FOR UPDATE"
+      );
+      const balance = round2(asNumber(house?.bonus_vault_balance, 0));
+      if (balance <= 0) {
+        const err = new Error("No bonus vault balance available");
+        err.code = "NO_VAULT_BALANCE";
+        throw err;
+      }
+
+      let amount = requestedAmount;
+      if (!Number.isFinite(amount) || amount <= 0) amount = balance;
+      amount = round2(amount);
+      if (amount <= 0) {
+        const err = new Error("Invalid amount");
+        err.code = "INVALID_AMOUNT";
+        throw err;
+      }
+      if (amount > balance) {
+        const err = new Error("Amount exceeds bonus vault balance");
+        err.code = "VAULT_EXCEEDED";
+        throw err;
+      }
+
+      const newBalance = round2(balance - amount);
+      const newWithdrawn = round2(asNumber(house?.bonus_vault_withdrawn, 0) + amount);
+      await conn.query(
+        "UPDATE house_state SET bonus_vault_balance = ?, bonus_vault_withdrawn = ? WHERE id = 1",
+        [newBalance, newWithdrawn]
+      );
+      await conn.query(
+        `INSERT INTO bonus_vault_ledger (direction, amount, balance_after, note)
+         VALUES ('debit', ?, ?, ?)`,
+        [amount, newBalance, "Manual bonus vault withdrawal"]
+      );
+      return {
+        amount,
+        balance: newBalance,
+        withdrawn: newWithdrawn,
+      };
+    });
+    await insertAdminAudit({
+      actor: `admin:${ADMIN_USERNAME}`,
+      action: "bonus_vault.withdraw",
+      targetType: "bonus_vault",
+      targetId: "house:1",
+      ip: normalizeIp(getClientIp(req)),
+      details: out,
+    });
+
+    json(res, 200, { ok: true, withdrawal: out, serverTime: nowMs() });
+  } catch (err) {
+    if (err.code === "NO_VAULT_BALANCE" || err.code === "INVALID_AMOUNT") {
+      json(res, 400, { error: err.message });
+      return;
+    }
+    if (err.code === "VAULT_EXCEEDED") {
+      json(res, 409, { error: err.message });
+      return;
+    }
+    json(res, 400, { error: err.message || "Bonus vault withdrawal failed" });
+  }
+}
+
+async function handleAdminCombinedWalletWithdraw(req, res) {
+  try {
+    const now = nowMs();
+    if (adminCombinedWithdrawLastAt > 0 && ADMIN_COMBINED_WITHDRAW_COOLDOWN_MS > 0) {
+      const elapsed = now - adminCombinedWithdrawLastAt;
+      if (elapsed < ADMIN_COMBINED_WITHDRAW_COOLDOWN_MS) {
+        const retryAfterSec = Math.max(1, Math.ceil((ADMIN_COMBINED_WITHDRAW_COOLDOWN_MS - elapsed) / 1000));
+        res.setHeader("Retry-After", String(retryAfterSec));
+        json(res, 429, { error: "Please wait before making another admin withdrawal", retryAfterSec });
+        return;
+      }
+    }
+
+    await maybeSweepOwnerIncome({ force: true });
+    const body = await readJsonBody(req);
+    const requestedAmount = body && body.amount !== undefined ? Number(body.amount) : null;
+    const adminPassword = String(body?.adminPassword || "");
+    if (!adminPassword || !timingSafeEqualText(adminPassword, ADMIN_PASSWORD)) {
+      const err = new Error("Admin password confirmation failed");
+      err.code = "ADMIN_PASSWORD_CONFIRMATION_FAILED";
+      throw err;
+    }
+    const phone = ADMIN_WITHDRAW_LOCKED_PHONE;
+
+    const out = await withTransaction(async (conn) => {
+      const [[house]] = await conn.query(
+        `SELECT owner_income_balance, owner_income_withdrawn, bonus_vault_balance, bonus_vault_withdrawn
+         FROM house_state
+         WHERE id = 1
+         FOR UPDATE`
+      );
+      if (!house) {
+        const err = new Error("House state unavailable");
+        err.code = "HOUSE_STATE_MISSING";
+        throw err;
+      }
+
+      const ownerBalance = round2(asNumber(house.owner_income_balance, 0));
+      const ownerWithdrawn = round2(asNumber(house.owner_income_withdrawn, 0));
+      const bonusBalance = round2(asNumber(house.bonus_vault_balance, 0));
+      const bonusWithdrawn = round2(asNumber(house.bonus_vault_withdrawn, 0));
+      const combinedBalance = round2(ownerBalance + bonusBalance);
+      if (combinedBalance <= 0) {
+        const err = new Error("No balance available in owner + bonus wallets");
+        err.code = "NO_COMBINED_BALANCE";
+        throw err;
+      }
+
+      let amount = requestedAmount;
+      if (!Number.isFinite(amount) || amount <= 0) amount = combinedBalance;
+      amount = round2(amount);
+      if (amount <= 0) {
+        const err = new Error("Invalid amount");
+        err.code = "INVALID_AMOUNT";
+        throw err;
+      }
+      if (amount > combinedBalance) {
+        const err = new Error("Amount exceeds combined wallet balance");
+        err.code = "COMBINED_BALANCE_EXCEEDED";
+        err.meta = { combinedBalance };
+        throw err;
+      }
+
+      const b2cFee = round2(computeMpesaSendMoneyFee(amount));
+      const netAmount = round2(amount - b2cFee);
+      if (netAmount <= 0) {
+        const err = new Error("Amount is too small after transaction cost");
+        err.code = "NET_TOO_LOW";
+        throw err;
+      }
+
+      let ownerPortion = round2(Math.min(ownerBalance, amount));
+      let bonusPortion = round2(amount - ownerPortion);
+      if (bonusPortion > bonusBalance) {
+        bonusPortion = bonusBalance;
+        ownerPortion = round2(amount - bonusPortion);
+      }
+
+      const newOwnerBalance = round2(ownerBalance - ownerPortion);
+      const newOwnerWithdrawn = round2(ownerWithdrawn + ownerPortion);
+      const newBonusBalance = round2(bonusBalance - bonusPortion);
+      const newBonusWithdrawn = round2(bonusWithdrawn + bonusPortion);
+
+      await conn.query(
+        `UPDATE house_state
+         SET owner_income_balance = ?, owner_income_withdrawn = ?, bonus_vault_balance = ?, bonus_vault_withdrawn = ?
+         WHERE id = 1`,
+        [newOwnerBalance, newOwnerWithdrawn, newBonusBalance, newBonusWithdrawn]
+      );
+
+      const note = `Combined payout to ${phone}; tx cost ${b2cFee}; net ${netAmount}`;
+      if (ownerPortion > 0) {
+        await conn.query(
+          `INSERT INTO owner_income_ledger (direction, amount, balance_after, note)
+           VALUES ('debit', ?, ?, ?)`,
+          [ownerPortion, newOwnerBalance, note]
+        );
+      }
+      if (bonusPortion > 0) {
+        await conn.query(
+          `INSERT INTO bonus_vault_ledger (direction, amount, balance_after, note)
+           VALUES ('debit', ?, ?, ?)`,
+          [bonusPortion, newBonusBalance, note]
+        );
+      }
+
+      return {
+        amount,
+        phone: `0${phone.slice(3)}`,
+        b2cFee,
+        netAmount,
+        ownerPortion,
+        bonusPortion,
+        ownerBalance: newOwnerBalance,
+        bonusBalance: newBonusBalance,
+        combinedBalance: round2(newOwnerBalance + newBonusBalance),
+        ownerWithdrawn: newOwnerWithdrawn,
+        bonusWithdrawn: newBonusWithdrawn,
+      };
+    });
+
+    await insertAdminAudit({
+      actor: `admin:${ADMIN_USERNAME}`,
+      action: "admin.wallets.withdraw",
+      targetType: "admin_combined_wallet",
+      targetId: "house:1",
+      ip: normalizeIp(getClientIp(req)),
+      details: out,
+    });
+    adminCombinedWithdrawLastAt = nowMs();
+
+    json(res, 200, { ok: true, withdrawal: out, serverTime: nowMs() });
+  } catch (err) {
+    if (
+      err.code === "NO_COMBINED_BALANCE"
+      || err.code === "INVALID_AMOUNT"
+      || err.code === "NET_TOO_LOW"
+    ) {
+      json(res, 400, { error: err.message });
+      return;
+    }
+    if (err.code === "ADMIN_PASSWORD_CONFIRMATION_FAILED") {
+      json(res, 401, { error: err.message });
+      return;
+    }
+    if (err.code === "COMBINED_BALANCE_EXCEEDED") {
+      json(res, 409, { error: err.message, details: err.meta || null });
+      return;
+    }
+    json(res, 400, { error: err.message || "Combined wallet withdrawal failed" });
+  }
+}
+
+function getAdminAttemptState(ipRaw, now = nowMs()) {
+  const ip = normalizeIp(ipRaw);
   const entry = adminAuthAttempts.get(ip) || {
     count: 0,
     windowStart: now,
     lockedUntil: 0,
   };
-
   if (now - entry.windowStart > ADMIN_WINDOW_MS) {
     entry.count = 0;
     entry.windowStart = now;
-  }
-
-  if (entry.lockedUntil > now) {
-    text(res, 429, "Too many attempts. Try again later.", {
-      "Retry-After": String(Math.ceil((entry.lockedUntil - now) / 1000)),
-    });
-    return false;
-  }
-
-  const credentials = parseBasicAuth(req.headers.authorization);
-  const authorized = credentials
-    && timingSafeEqualText(credentials.username, ADMIN_USERNAME)
-    && timingSafeEqualText(credentials.password, ADMIN_PASSWORD);
-
-  if (authorized) {
-    entry.count = 0;
-    entry.windowStart = now;
     entry.lockedUntil = 0;
-    adminAuthAttempts.set(ip, entry);
-    return true;
   }
+  return { ip, entry };
+}
 
+function registerAdminAuthFailure(ip, entry, now = nowMs()) {
   entry.count += 1;
   if (entry.count >= ADMIN_MAX_FAILURES) {
     entry.lockedUntil = now + ADMIN_LOCK_MS;
@@ -3050,14 +5644,117 @@ function requireAdminAuth(req, res) {
     entry.windowStart = now;
   }
   adminAuthAttempts.set(ip, entry);
+  return entry;
+}
 
-  res.writeHead(401, {
-    "WWW-Authenticate": 'Basic realm="SkyCrash Admin", charset="UTF-8"',
-    "Content-Type": "text/plain; charset=utf-8",
-    "Cache-Control": "no-store",
+function clearAdminAuthFailures(ip, entry, now = nowMs()) {
+  entry.count = 0;
+  entry.windowStart = now;
+  entry.lockedUntil = 0;
+  adminAuthAttempts.set(ip, entry);
+}
+
+async function handleAdminAuthLogin(req, res) {
+  const now = nowMs();
+  const { ip, entry } = getAdminAttemptState(getClientIp(req), now);
+
+  if (entry.lockedUntil > now) {
+    const retryAfterSec = Math.ceil((entry.lockedUntil - now) / 1000);
+    json(res, 429, {
+      error: "Too many admin login attempts. Try again later.",
+      retryAfterSec,
+    });
+    return;
+  }
+
+  try {
+    const body = await readJsonBody(req);
+    const username = String(body?.username || "").trim();
+    const password = String(body?.password || "");
+    if (!username || !password) {
+      json(res, 400, { error: "Username and password are required." });
+      return;
+    }
+
+    const authorized = timingSafeEqualText(username, ADMIN_USERNAME)
+      && timingSafeEqualText(password, ADMIN_PASSWORD);
+
+    if (!authorized) {
+      const updated = registerAdminAuthFailure(ip, entry, nowMs());
+      const locked = updated.lockedUntil > nowMs();
+      const retryAfterSec = locked ? Math.ceil((updated.lockedUntil - nowMs()) / 1000) : null;
+      const attemptsRemaining = locked ? 0 : Math.max(0, ADMIN_MAX_FAILURES - updated.count);
+      insertAdminAudit({
+        actor: `admin:${ADMIN_USERNAME}`,
+        action: "admin_auth.login_failed",
+        targetType: "admin_portal",
+        targetId: ADMIN_USERNAME,
+        ip,
+        details: {
+          username,
+          attemptsRemaining,
+          locked,
+        },
+      });
+      json(res, 401, {
+        error: "Invalid admin credentials.",
+        attemptsRemaining,
+        ...(retryAfterSec ? { retryAfterSec } : {}),
+      });
+      return;
+    }
+
+    clearAdminAuthFailures(ip, entry, nowMs());
+    const token = createAdminSession(req);
+    setAdminAuthCookie(req, res, token);
+    await insertAdminAudit({
+      actor: `admin:${ADMIN_USERNAME}`,
+      action: "admin_auth.login_success",
+      targetType: "admin_portal",
+      targetId: ADMIN_USERNAME,
+      ip,
+      details: {
+        expiresInSec: Math.floor(ADMIN_SESSION_TTL_MS / 1000),
+      },
+    });
+    json(res, 200, {
+      ok: true,
+      authenticated: true,
+      username: ADMIN_USERNAME,
+      expiresInSec: Math.floor(ADMIN_SESSION_TTL_MS / 1000),
+      serverTime: nowMs(),
+    });
+  } catch (err) {
+    json(res, 400, { error: err.message || "Admin login failed" });
+  }
+}
+
+function handleAdminAuthStatus(req, res) {
+  const session = getAdminSession(req);
+  if (!session) {
+    json(res, 200, { authenticated: false });
+    return;
+  }
+  json(res, 200, {
+    authenticated: true,
+    username: ADMIN_USERNAME,
+    serverTime: nowMs(),
   });
-  res.end("Unauthorized");
-  return false;
+}
+
+function handleAdminAuthLogout(req, res) {
+  invalidateAdminSession(req);
+  clearAdminAuthCookie(req, res);
+  json(res, 200, { ok: true });
+}
+
+function requireAdminAuth(req, res) {
+  const session = getAdminSession(req);
+  if (!session) {
+    json(res, 401, { error: "Admin authentication required" });
+    return false;
+  }
+  return true;
 }
 
 function serveStaticRequestedPath(req, res, requestedPath, opts = {}) {
@@ -3071,21 +5768,43 @@ function serveStaticRequestedPath(req, res, requestedPath, opts = {}) {
     return;
   }
 
-  fs.readFile(filePath, (err, data) => {
-    if (err) {
+  fs.stat(filePath, (statErr, stats) => {
+    if (statErr || !stats || !stats.isFile()) {
       text(res, 404, "Not found");
       return;
     }
+
     const ext = path.extname(filePath).toLowerCase();
-    res.writeHead(200, {
-      "Content-Type": mimeTypes[ext] || "application/octet-stream",
-      "Cache-Control": "no-store",
-    });
-    if (req.method === "HEAD") {
+    const etag = `W/"${stats.size}-${Math.floor(stats.mtimeMs)}"`;
+    const ifNoneMatch = String(req.headers["if-none-match"] || "");
+    const cacheControl = staticCacheControlFor(ext);
+
+    if (ifNoneMatch && ifNoneMatch === etag) {
+      res.writeHead(304, {
+        ETag: etag,
+        "Cache-Control": cacheControl,
+      });
       res.end();
       return;
     }
-    res.end(data);
+
+    fs.readFile(filePath, (readErr, data) => {
+      if (readErr) {
+        text(res, 404, "Not found");
+        return;
+      }
+
+      res.writeHead(200, {
+        "Content-Type": mimeTypes[ext] || "application/octet-stream",
+        "Cache-Control": cacheControl,
+        ETag: etag,
+      });
+      if (req.method === "HEAD") {
+        res.end();
+        return;
+      }
+      res.end(data);
+    });
   });
 }
 
@@ -3134,6 +5853,13 @@ async function publicHandler(req, res) {
   const { pathname } = urlObj;
 
   try {
+    if (!checkPublicRateLimit(req, res, pathname)) return;
+
+    if (req.method === "GET" && pathname === "/api/health") {
+      await handleHealth(req, res);
+      return;
+    }
+
     if (req.method === "POST" && pathname === "/api/auth/signup") {
       await handleAuthSignup(req, res);
       return;
@@ -3179,13 +5905,39 @@ async function publicHandler(req, res) {
       return;
     }
 
+    if (req.method === "POST" && pathname === "/api/growth/redeem-points") {
+      await handleGrowthRedeemPoints(req, res);
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/growth/referral-withdraw-bonus/claim") {
+      await handleGrowthClaimReferralWithdrawBonus(req, res);
+      return;
+    }
+
     if (req.method === "POST" && pathname === "/api/growth/apply-referral") {
       await handleGrowthApplyReferral(req, res);
       return;
     }
 
-    if (req.method === "GET" && pathname === "/api/public/trust") {
-      await handlePublicTrustSnapshot(req, res);
+
+    if (req.method === "POST" && pathname === "/api/feedback") {
+      await handleFeedbackSubmit(req, res);
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/api/feedback/mine") {
+      await handleFeedbackMine(req, res, urlObj);
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/api/notifications") {
+      await handleUserNotifications(req, res, urlObj);
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/notifications/read") {
+      await handleUserNotificationRead(req, res);
       return;
     }
 
@@ -3209,10 +5961,6 @@ async function publicHandler(req, res) {
       return;
     }
 
-    if (req.method === "GET" && pathname === "/api/game/my-bets") {
-      await handleMyBets(req, res);
-      return;
-    }
 
     // Compatibility endpoints for existing frontend flow.
     if (req.method === "POST" && pathname === "/api/round/start") {
@@ -3225,7 +5973,7 @@ async function publicHandler(req, res) {
       return;
     }
 
-    if (pathname === "/admin.html" || pathname === "/admin.js" || pathname.startsWith("/api/admin/")) {
+    if (pathname.startsWith("/admin") || pathname.startsWith("/api/admin/")) {
       text(res, 404, "Not found");
       return;
     }
@@ -3255,12 +6003,29 @@ async function adminHandler(req, res) {
     return;
   }
 
-  if (!requireAdminAuth(req, res)) return;
-
   const urlObj = new URL(req.url, `http://${req.headers.host}`);
   const { pathname } = urlObj;
 
   try {
+    if (req.method === "GET" && pathname === "/api/admin/auth/status") {
+      handleAdminAuthStatus(req, res);
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/admin/auth/login") {
+      await handleAdminAuthLogin(req, res);
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/admin/auth/logout") {
+      handleAdminAuthLogout(req, res);
+      return;
+    }
+
+    const isAdminApi = pathname.startsWith("/api/admin/");
+    const isAdminAuthApi = pathname.startsWith("/api/admin/auth/");
+    if (isAdminApi && !isAdminAuthApi && !requireAdminAuth(req, res)) return;
+
     if (req.method === "GET" && pathname === "/api/admin/next-crashes") {
       await handleAdminNextCrashes(req, res, urlObj);
       return;
@@ -3271,8 +6036,28 @@ async function adminHandler(req, res) {
       return;
     }
 
+    if (req.method === "GET" && pathname === "/api/admin/kpis") {
+      await handleAdminKpis(req, res);
+      return;
+    }
+
     if (req.method === "GET" && pathname === "/api/admin/growth-metrics") {
       await handleAdminGrowthMetrics(req, res);
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/api/admin/users") {
+      await handleAdminRegisteredUsers(req, res, urlObj);
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/api/admin/users/activity") {
+      await handleAdminUserActivity(req, res, urlObj);
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/admin/users/account-state") {
+      await handleAdminUserAccountStateUpdate(req, res);
       return;
     }
 
@@ -3293,6 +6078,46 @@ async function adminHandler(req, res) {
 
     if (req.method === "POST" && pathname === "/api/admin/income/withdraw") {
       await handleAdminOwnerIncomeWithdraw(req, res);
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/api/admin/bonus-wallet") {
+      await handleAdminBonusVaultGet(req, res, urlObj);
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/admin/bonus-wallet/withdraw") {
+      await handleAdminBonusVaultWithdraw(req, res);
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/admin/wallets/withdraw") {
+      await handleAdminCombinedWalletWithdraw(req, res);
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/api/admin/feedback") {
+      await handleAdminFeedbackList(req, res, urlObj);
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/admin/feedback/update") {
+      await handleAdminFeedbackUpdate(req, res);
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/api/admin/notifications") {
+      await handleAdminNotificationsList(req, res, urlObj);
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/api/admin/audit") {
+      await handleAdminAuditList(req, res, urlObj);
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/admin/notifications/send") {
+      await handleAdminNotificationsSend(req, res);
       return;
     }
 
@@ -3318,13 +6143,13 @@ async function startServer() {
     maybeAdvanceRound().catch((err) => {
       console.error("Round engine tick failed:", err);
     });
-  }, 120);
+  }, ROUND_ENGINE_TICK_MS);
 
   setInterval(() => {
     maybeSweepOwnerIncome().catch((err) => {
       console.error("Owner income sweep failed:", err);
     });
-  }, 10_000);
+  }, OWNER_SWEEP_TICK_MS);
 
   const tlsOptions = loadTlsOptions();
   const tlsEnabled = Boolean(tlsOptions);
@@ -3346,20 +6171,20 @@ async function startServer() {
   });
 
   publicHttpServer.listen(PORT, () => {
-    console.log(`SkyCrash running at http://localhost:${PORT}`);
+    console.log(`CrashLift running at http://localhost:${PORT}`);
   });
 
   adminHttpServer.listen(ADMIN_PORT, () => {
-    console.log(`SkyCrash Admin running at http://localhost:${ADMIN_PORT}`);
+    console.log(`CrashLift Admin running at http://localhost:${ADMIN_PORT}`);
   });
 
   if (tlsEnabled) {
     https.createServer(tlsOptions, publicHandler).listen(HTTPS_PORT, () => {
-      console.log(`SkyCrash HTTPS running at https://localhost:${HTTPS_PORT}`);
+      console.log(`CrashLift HTTPS running at https://localhost:${HTTPS_PORT}`);
     });
 
     https.createServer(tlsOptions, adminHandler).listen(ADMIN_HTTPS_PORT, () => {
-      console.log(`SkyCrash Admin HTTPS running at https://localhost:${ADMIN_HTTPS_PORT}`);
+      console.log(`CrashLift Admin HTTPS running at https://localhost:${ADMIN_HTTPS_PORT}`);
     });
   } else {
     console.log("TLS disabled: set TLS_KEY_PATH and TLS_CERT_PATH to enable HTTPS.");

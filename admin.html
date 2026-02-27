@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SkyCrash Control Desk</title>
+    <title>CrashLift Control Desk</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -34,6 +34,7 @@
       body {
         margin: 0;
         min-height: 100vh;
+        min-height: 100dvh;
         color: var(--ink);
         font-family: "Manrope", sans-serif;
         background:
@@ -44,6 +45,58 @@
           var(--paper);
       }
 
+      body.admin-auth-required {
+        overflow: hidden;
+      }
+
+      .admin-auth-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 1000;
+        display: none;
+        place-items: center;
+        padding: 16px;
+        background:
+          radial-gradient(circle at 20% 10%, rgba(63, 180, 255, 0.2), transparent 42%),
+          radial-gradient(circle at 84% 0%, rgba(92, 231, 192, 0.12), transparent 40%),
+          rgba(3, 8, 16, 0.8);
+        backdrop-filter: blur(6px);
+      }
+
+      body.admin-auth-required .admin-auth-overlay {
+        display: grid;
+      }
+
+      body.admin-auth-required .desk {
+        pointer-events: none;
+        user-select: none;
+        filter: blur(2px);
+      }
+
+      .admin-auth-card {
+        width: min(100%, 410px);
+        display: grid;
+        gap: 10px;
+        border-color: #3d5e88;
+      }
+
+      .admin-auth-title {
+        margin: 0;
+        font-size: 1.14rem;
+        font-weight: 800;
+      }
+
+      .admin-auth-password-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .admin-auth-toggle {
+        min-width: 72px;
+      }
+
       input,
       button {
         font: inherit;
@@ -52,7 +105,11 @@
       .desk {
         max-width: 1340px;
         margin: 0 auto;
-        padding: 18px 14px 24px;
+        padding:
+          calc(14px + env(safe-area-inset-top, 0px))
+          calc(12px + env(safe-area-inset-right, 0px))
+          calc(18px + env(safe-area-inset-bottom, 0px))
+          calc(12px + env(safe-area-inset-left, 0px));
         display: grid;
         gap: 12px;
       }
@@ -75,7 +132,7 @@
 
       .head-kicker {
         margin: 0;
-        font-size: 0.72rem;
+        font-size: 0.78rem;
         font-family: "IBM Plex Mono", monospace;
         letter-spacing: 0.1em;
         text-transform: uppercase;
@@ -104,10 +161,11 @@
       .risk-actions button {
         border: 1px solid #3b567d;
         border-radius: 10px;
-        min-height: 36px;
-        padding: 7px 11px;
+        min-height: 44px;
+        padding: 8px 12px;
         background: linear-gradient(180deg, #1a2c47, #12243e);
         color: #d7e7ff;
+        font-size: 0.84rem;
         font-weight: 700;
         cursor: pointer;
         text-decoration: none;
@@ -122,6 +180,16 @@
         border-color: #63a8ff;
         transform: translateY(-1px);
         box-shadow: 0 10px 24px rgba(23, 47, 83, 0.45);
+      }
+
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      textarea:focus-visible,
+      a:focus-visible {
+        outline: 2px solid rgba(121, 204, 255, 0.95);
+        outline-offset: 2px;
+        box-shadow: 0 0 0 3px rgba(57, 165, 255, 0.25);
       }
 
       .btn.primary,
@@ -177,7 +245,7 @@
       .label {
         margin: 0;
         font-family: "IBM Plex Mono", monospace;
-        font-size: 0.72rem;
+        font-size: 0.8rem;
         color: var(--muted);
         letter-spacing: 0.09em;
         text-transform: uppercase;
@@ -235,7 +303,7 @@
         background: #101b2d;
         color: #d8e9ff;
         padding: 9px 10px;
-        min-height: 38px;
+        min-height: 44px;
       }
 
       .field:focus,
@@ -255,7 +323,7 @@
       .jump-btn {
         text-align: left;
         font-size: 0.77rem;
-        min-height: 34px;
+        min-height: 44px;
         padding: 6px 9px;
       }
 
@@ -328,7 +396,7 @@
       .metric-label {
         margin: 0;
         font-family: "IBM Plex Mono", monospace;
-        font-size: 0.66rem;
+        font-size: 0.76rem;
         color: #a0b7d6;
         text-transform: uppercase;
         letter-spacing: 0.08em;
@@ -343,7 +411,7 @@
 
       .metric-note {
         margin: 3px 0 0;
-        font-size: 0.73rem;
+        font-size: 0.8rem;
         color: #a8bcd9;
       }
 
@@ -365,6 +433,26 @@
         display: flex;
         flex-wrap: wrap;
         gap: 7px;
+      }
+
+      .u-mt-8 {
+        margin-top: 8px;
+      }
+
+      .u-mt-10 {
+        margin-top: 10px;
+      }
+
+      .u-mt-12 {
+        margin-top: 12px;
+      }
+
+      .risk-row-single {
+        grid-template-columns: 1fr;
+      }
+
+      .field-compact {
+        max-width: 180px;
       }
 
       .admin-tabs {
@@ -394,13 +482,17 @@
 
       .next-list li {
         display: grid;
-        grid-template-columns: auto minmax(72px, auto) 1fr;
+        grid-template-columns: auto minmax(72px, auto) minmax(0, 1fr);
         align-items: center;
         gap: 9px;
         border-radius: 12px;
         border: 1px solid #314a6b;
         padding: 8px 10px;
         background: linear-gradient(180deg, #132238, #101d31);
+      }
+
+      .next-list li > * {
+        min-width: 0;
       }
 
       .next-list li.first {
@@ -424,7 +516,7 @@
       }
 
       .next-list li span:last-child {
-        font-size: 0.76rem;
+        font-size: 0.82rem;
         color: #9bb1d1;
       }
 
@@ -437,8 +529,94 @@
         grid-template-columns: auto 1fr auto;
       }
 
+      .registered-users-toolbar {
+        margin-top: 8px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(180px, 220px);
+        gap: 8px;
+      }
+
+      .registered-users-table-wrap {
+        margin-top: 10px;
+        border: 1px solid #314a6b;
+        border-radius: 12px;
+        background: linear-gradient(180deg, #0f1a2c, #0d1727);
+        max-height: 360px;
+        overflow: auto;
+      }
+
+      .registered-users-table {
+        width: 100%;
+        min-width: 900px;
+        border-collapse: collapse;
+      }
+
+      .registered-users-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: #12213a;
+        color: #a9bfe0;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 0.72rem;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        text-align: left;
+        padding: 8px 9px;
+        border-bottom: 1px solid #2e4668;
+      }
+
+      .registered-users-table tbody td {
+        padding: 8px 9px;
+        font-size: 0.8rem;
+        color: #dce8f9;
+        border-bottom: 1px solid #1f314b;
+        vertical-align: top;
+      }
+
+      .registered-users-table tbody tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .registered-status-online {
+        color: var(--good);
+        font-weight: 700;
+      }
+
+      .registered-status-offline {
+        color: #9eb4d3;
+        font-weight: 700;
+      }
+
+      .registered-users-empty {
+        color: #9eb4d3;
+        font-style: italic;
+      }
+
       .owner-sweeps-list li {
-        grid-template-columns: auto minmax(96px, auto) 1fr auto;
+        grid-template-columns: auto minmax(96px, auto) minmax(0, 1fr) auto;
+      }
+
+      .feedback-list li {
+        grid-template-columns: auto auto minmax(0, 1fr) auto;
+        align-items: start;
+      }
+
+      .feedback-message {
+        font-size: 0.84rem;
+        color: #dce8f9;
+        line-height: 1.35;
+      }
+
+      .feedback-meta {
+        font-size: 0.75rem;
+        color: #9eb4d3;
+      }
+
+      .feedback-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
       }
 
       .owner-sweep-balance {
@@ -548,6 +726,14 @@
       }
 
       @media (max-width: 920px) {
+        .header {
+          align-items: flex-start;
+        }
+
+        .header-actions {
+          justify-content: flex-start;
+        }
+
         .workspace {
           grid-template-columns: 1fr;
         }
@@ -562,21 +748,67 @@
           grid-template-columns: 1fr;
         }
 
+        .registered-users-toolbar {
+          grid-template-columns: 1fr;
+        }
+
         .next-list {
           max-height: 44vh;
+        }
+      }
+
+      @media (max-width: 560px) {
+        .header {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+
+        .header-actions {
+          width: 100%;
+          justify-content: flex-start;
+        }
+
+        .next-list li,
+        .growth-leaders li,
+        .owner-sweeps-list li {
+          grid-template-columns: 1fr;
+          align-items: start;
+          gap: 6px;
+        }
+
+        .pill-id,
+        .owner-sweep-balance {
+          justify-self: start;
         }
       }
     </style>
   </head>
   <body>
+    <section id="admin-auth-overlay" class="admin-auth-overlay" aria-live="polite" aria-hidden="true">
+      <form id="admin-auth-form" class="panel admin-auth-card">
+        <p class="head-kicker">restricted console</p>
+        <h2 class="admin-auth-title">Admin Sign In</h2>
+        <p id="admin-auth-status" class="subline">Enter admin username and password to unlock this portal.</p>
+        <input id="admin-auth-username" class="field" type="text" autocomplete="username" placeholder="Admin username" />
+        <div class="admin-auth-password-row">
+          <input id="admin-auth-password" class="field" type="password" autocomplete="current-password" placeholder="Admin password" />
+          <button id="admin-auth-password-toggle" class="btn admin-auth-toggle" type="button" aria-pressed="false">Show</button>
+        </div>
+        <div class="risk-actions">
+          <button id="admin-auth-submit" class="primary" type="submit">Unlock Console</button>
+        </div>
+      </form>
+    </section>
     <main class="desk">
       <header class="panel header">
         <div>
           <p class="head-kicker">restricted console</p>
-          <h1 class="head-title">SkyCrash Control Desk</h1>
+          <h1 class="head-title">CrashLift Control Desk</h1>
         </div>
         <div class="header-actions">
           <span id="ops-health" class="health-pill warn">Checking systems...</span>
+          <a class="btn" href="/admin-users.html">User Activity &amp; Ban Desk</a>
+          <button id="admin-logout-btn" class="btn" type="button">Sign Out</button>
           <button id="compact-toggle" class="btn" type="button">Compact Mode</button>
           <a class="btn-back" href="/index.html">Back To Game</a>
         </div>
@@ -606,6 +838,11 @@
               <button class="jump-btn" type="button" data-scroll-target="sec-financial">Financial</button>
               <button class="jump-btn" type="button" data-scroll-target="sec-growth">Growth</button>
               <button class="jump-btn" type="button" data-scroll-target="sec-owner">Owner Income</button>
+              <button class="jump-btn" type="button" data-scroll-target="sec-bonus-wallet">Bonus Wallet</button>
+              <button class="jump-btn" type="button" data-scroll-target="sec-kpis">KPIs</button>
+              <button class="jump-btn" type="button" data-scroll-target="sec-notifications">Notifications</button>
+              <button class="jump-btn" type="button" data-scroll-target="sec-feedback">Feedback</button>
+              <button class="jump-btn" type="button" data-scroll-target="sec-audit">Audit Trail</button>
               <button class="jump-btn" type="button" data-scroll-target="sec-risk">Risk Controls</button>
               <button class="jump-btn" type="button" data-scroll-target="sec-stream">Sequence Stream</button>
               <button class="jump-btn" type="button" data-scroll-top="true">Back To Top</button>
@@ -709,6 +946,50 @@
                 <p id="m-owner-next-sweep" class="metric-value">-</p>
                 <p class="metric-note">Runs every 10 minutes (6% of profit)</p>
               </article>
+              <article class="metric-card">
+                <p class="metric-label">Bonus Wallet</p>
+                <p id="m-bonus-vault" class="metric-value">-</p>
+                <p class="metric-note">2% withdraw share + ineligible referral share</p>
+              </article>
+              <article class="metric-card">
+                <p class="metric-label">Bonus Wallet Withdrawn</p>
+                <p id="m-bonus-vault-withdrawn" class="metric-value">-</p>
+                <p class="metric-note">Lifetime admin bonus wallet withdrawals</p>
+              </article>
+            </div>
+          </section>
+
+          <section id="sec-kpis" class="panel">
+            <div class="stream-head">
+              <h2 class="section-title">Operational KPIs (24h)</h2>
+              <span id="kpi-sync" class="stream-count">Loading...</span>
+            </div>
+            <div class="metrics-grid">
+              <article class="metric-card">
+                <p class="metric-label">Signups</p>
+                <p id="kpi-signups-24h" class="metric-value">-</p>
+                <p class="metric-note">New users in the last 24 hours</p>
+              </article>
+              <article class="metric-card">
+                <p class="metric-label">Deposit Conversion</p>
+                <p id="kpi-deposit-conversion" class="metric-value">-</p>
+                <p class="metric-note">Deposit users / signups</p>
+              </article>
+              <article class="metric-card">
+                <p class="metric-label">Active Users</p>
+                <p id="kpi-active-users-24h" class="metric-value">-</p>
+                <p class="metric-note">Users with bets/wallet/support activity</p>
+              </article>
+              <article class="metric-card">
+                <p class="metric-label">Bet Activation</p>
+                <p id="kpi-bet-activation" class="metric-value">-</p>
+                <p class="metric-note">Bettors / active users</p>
+              </article>
+              <article class="metric-card">
+                <p class="metric-label">Open Messages</p>
+                <p id="kpi-open-feedback" class="metric-value">-</p>
+                <p class="metric-note">Customer messages waiting for review</p>
+              </article>
             </div>
           </section>
 
@@ -763,23 +1044,95 @@
                 <p id="g-lifetime-points" class="metric-value">-</p>
                 <p class="metric-note">Total points ever awarded</p>
               </article>
+              <article class="metric-card">
+                <p class="metric-label">Referral Bonus Issued</p>
+                <p id="g-ref-bonus-issued-amount" class="metric-value">-</p>
+                <p class="metric-note">All referral bonus value generated</p>
+              </article>
+              <article class="metric-card">
+                <p class="metric-label">Referral Bonus Issued (Count)</p>
+                <p id="g-ref-bonus-issued-count" class="metric-value">-</p>
+                <p class="metric-note">Total eligible referral deposits counted</p>
+              </article>
+              <article class="metric-card">
+                <p class="metric-label">Referral Bonus Active</p>
+                <p id="g-ref-bonus-active-amount" class="metric-value">-</p>
+                <p class="metric-note">Claimable total currently pending</p>
+              </article>
+              <article class="metric-card">
+                <p class="metric-label">Referral Bonus Active (Count)</p>
+                <p id="g-ref-bonus-active-count" class="metric-value">-</p>
+                <p class="metric-note">Claimable bonus entries right now</p>
+              </article>
             </div>
-            <p class="label" style="margin-top: 10px">Growth Leaderboard</p>
+            <p class="label u-mt-10">Growth Leaderboard</p>
             <ul id="growth-leaders" class="next-list growth-leaders"></ul>
+
+            <div class="stream-head u-mt-12">
+              <p class="label">Registered Users</p>
+              <span id="registered-users-sync" class="stream-count">Loading...</span>
+            </div>
+            <p class="subline">Online now: <strong id="registered-users-online">-</strong></p>
+            <div class="registered-users-toolbar">
+              <input
+                id="registered-users-search"
+                class="field"
+                type="search"
+                name="registered_users_search"
+                autocomplete="new-password"
+                autocapitalize="off"
+                spellcheck="false"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                placeholder="Search by phone or user ID"
+              />
+              <select id="registered-users-filter" class="field">
+                <option value="all">All users</option>
+                <option value="online">Online only</option>
+                <option value="offline">Offline only</option>
+              </select>
+            </div>
+            <div class="registered-users-table-wrap">
+              <table class="registered-users-table">
+                <thead>
+                  <tr>
+                    <th>User ID</th>
+                    <th>Phone</th>
+                    <th>Status</th>
+                    <th>Wallet</th>
+                    <th>Referral Snapshot</th>
+                    <th>Last Seen</th>
+                  </tr>
+                </thead>
+                <tbody id="registered-users-table-body"></tbody>
+              </table>
+            </div>
           </section>
 
           <section id="sec-owner" class="panel">
             <p class="label">Owner Income</p>
-            <div class="admin-tabs" style="margin-top: 10px">
-              <button id="owner-tab-withdraw" class="admin-tab active" type="button">Withdraw</button>
+            <div class="admin-tabs u-mt-10">
+              <button id="owner-tab-withdraw" class="admin-tab active" type="button">Combined Withdraw</button>
               <button id="owner-tab-sweeps" class="admin-tab" type="button">Sweeps History</button>
             </div>
 
-            <div id="owner-panel-withdraw" class="tab-panel active" style="margin-top: 10px">
-              <p class="label">Owner Income Withdraw</p>
-              <div class="risk-row" style="margin-top: 8px; grid-template-columns: 1fr">
+            <div id="owner-panel-withdraw" class="tab-panel active u-mt-10">
+              <p class="label">Combined Wallet Withdraw</p>
+              <p class="subline">Combined available: <strong id="combined-withdraw-balance">KES 0.00</strong></p>
+              <p class="subline">Owner: <strong id="owner-withdraw-balance">KES 0.00</strong> | Bonus wallet: <strong id="bonus-wallet-balance-inline">KES 0.00</strong></p>
+              <p class="subline">Destination (locked): <strong id="combined-withdraw-destination">0701577917</strong></p>
+              <div class="risk-row risk-row-single u-mt-8">
                 <input
-                  id="owner-withdraw-amount"
+                  id="combined-withdraw-password"
+                  class="field"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="Re-enter admin password to confirm withdrawal"
+                />
+              </div>
+              <div class="risk-row risk-row-single u-mt-8">
+                <input
+                  id="combined-withdraw-amount"
                   class="field"
                   type="number"
                   step="0.01"
@@ -787,13 +1140,13 @@
                   placeholder="Amount KES (leave blank for full balance)"
                 />
               </div>
-              <div class="risk-actions" style="margin-top: 8px">
-                <button id="owner-withdraw-btn" class="primary" type="button">Withdraw Owner Income</button>
+              <div class="risk-actions u-mt-8">
+                <button id="combined-withdraw-btn" class="primary" type="button">Withdraw to M-Pesa Number</button>
               </div>
-              <p id="owner-withdraw-status" class="subline">Owner income vault idle.</p>
+              <p id="combined-withdraw-status" class="subline">Combined wallet idle.</p>
             </div>
 
-            <div id="owner-panel-sweeps" class="tab-panel" style="margin-top: 10px">
+            <div id="owner-panel-sweeps" class="tab-panel u-mt-10">
               <div class="stream-head">
                 <p class="label">Previous Sweeps</p>
                 <span id="owner-sweeps-sync" class="stream-count">Loading...</span>
@@ -802,14 +1155,83 @@
             </div>
           </section>
 
+          <section id="sec-bonus-wallet" class="panel">
+            <div class="stream-head">
+              <h2 class="section-title">Bonus Wallet</h2>
+              <span id="bonus-wallet-sync" class="stream-count">Loading...</span>
+            </div>
+            <p class="subline">Available balance: <strong id="bonus-wallet-balance">KES 0.00</strong></p>
+            <div class="risk-actions u-mt-8">
+              <button id="bonus-wallet-refresh" type="button">Refresh Bonus Wallet</button>
+            </div>
+            <p id="bonus-wallet-status" class="subline">History sync idle.</p>
+            <ul id="bonus-wallet-history" class="next-list owner-sweeps-list u-mt-10"></ul>
+          </section>
+
+          <section id="sec-notifications" class="panel">
+            <div class="stream-head">
+              <h2 class="section-title">User Notifications</h2>
+              <span id="admin-notifications-sync" class="stream-count">Loading...</span>
+            </div>
+            <p class="label">Send Notification</p>
+            <div class="risk-row u-mt-8">
+              <select id="admin-notif-scope" class="field">
+                <option value="all">All users</option>
+                <option value="user">Specific account</option>
+              </select>
+              <input id="admin-notif-target-phone" class="field" type="text" placeholder="Target phone (for specific account)" />
+              <input id="admin-notif-password" class="field" type="password" placeholder="Re-enter admin password (required for all users)" />
+            </div>
+            <div class="risk-row risk-row-single u-mt-8">
+              <input id="admin-notif-title" class="field" type="text" maxlength="120" placeholder="Title" />
+            </div>
+            <div class="risk-row risk-row-single u-mt-8">
+              <textarea id="admin-notif-message" class="field" rows="3" maxlength="2000" placeholder="Message"></textarea>
+            </div>
+            <div class="risk-actions u-mt-8">
+              <button id="admin-notif-send-btn" class="primary" type="button">Send Notification</button>
+              <button id="admin-notif-refresh-btn" type="button">Refresh Notifications</button>
+            </div>
+            <p id="admin-notif-status" class="subline">Notifications idle.</p>
+            <ul id="admin-notif-list" class="next-list feedback-list u-mt-10"></ul>
+          </section>
+
+          <section id="sec-feedback" class="panel">
+            <div class="stream-head">
+              <h2 class="section-title">Customer Messages</h2>
+              <span id="feedback-sync" class="stream-count">Loading...</span>
+            </div>
+            <div class="risk-actions u-mt-8">
+              <select id="feedback-filter" class="field field-compact">
+                <option value="new">New</option>
+                <option value="reviewed">Reviewed</option>
+                <option value="all">All</option>
+              </select>
+              <button id="feedback-refresh" type="button">Refresh Inbox</button>
+            </div>
+            <ul id="feedback-list" class="next-list feedback-list u-mt-10"></ul>
+          </section>
+
+          <section id="sec-audit" class="panel">
+            <div class="stream-head">
+              <h2 class="section-title">Admin Audit Trail</h2>
+              <span id="audit-sync" class="stream-count">Loading...</span>
+            </div>
+            <div class="risk-actions u-mt-8">
+              <input id="audit-action-filter" class="field field-compact" type="text" maxlength="64" placeholder="Filter by action (optional)" />
+              <button id="audit-refresh" type="button">Refresh Trail</button>
+            </div>
+            <ul id="audit-list" class="next-list feedback-list u-mt-10"></ul>
+          </section>
+
           <section id="sec-risk" class="panel">
             <p class="label">Risk Brakes</p>
-            <div class="risk-row" style="margin-top: 10px">
+            <div class="risk-row u-mt-10">
               <input id="risk-margin-floor" type="number" step="0.1" min="-50" max="100" placeholder="Margin floor %" />
               <input id="risk-liquidity-floor" type="number" step="1" min="0" placeholder="Liquidity floor KES" />
               <input id="risk-daily-loss-cap" type="number" step="1" min="0" placeholder="Daily max loss cap KES" />
             </div>
-            <div class="risk-actions" style="margin-top: 8px">
+            <div class="risk-actions u-mt-8">
               <button id="risk-save" class="primary" type="button">Save Thresholds</button>
               <button id="risk-pause" class="danger" type="button">Pause Betting</button>
               <button id="risk-unpause" type="button">Unpause (24h loss override)</button>
@@ -828,6 +1250,6 @@
       </section>
     </main>
 
-    <script src="admin.js"></script>
+    <script src="admin.js?v=20260227b"></script>
   </body>
 </html>

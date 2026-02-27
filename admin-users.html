@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CrashLift User Activity Desk</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Manrope:wght@500;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #050912;
+        --panel: #101a2b;
+        --panel-soft: #162338;
+        --line: #2d4468;
+        --text: #e9f2ff;
+        --muted: #95a9c8;
+        --accent: #44b5ff;
+        --good: #67da9f;
+        --warn: #f3bf66;
+        --bad: #ff8a98;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        color: var(--text);
+        font-family: "Manrope", sans-serif;
+        background:
+          radial-gradient(circle at 0% 0%, rgba(68, 181, 255, 0.2), transparent 40%),
+          radial-gradient(circle at 100% 0%, rgba(100, 226, 188, 0.12), transparent 46%),
+          linear-gradient(180deg, #0b1322, #050912);
+      }
+      body.admin-auth-required { overflow: hidden; }
+      .auth-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: none;
+        place-items: center;
+        padding: 16px;
+        background: rgba(3, 8, 16, 0.72);
+        backdrop-filter: blur(6px);
+      }
+      body.admin-auth-required .auth-overlay { display: grid; }
+      .auth-card,
+      .panel {
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--panel);
+      }
+      .auth-card {
+        width: min(100%, 420px);
+        padding: 16px;
+        display: grid;
+        gap: 10px;
+      }
+      .shell {
+        max-width: 1480px;
+        margin: 0 auto;
+        padding: 12px;
+        display: grid;
+        gap: 12px;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 12px 14px;
+      }
+      .kicker {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.75rem;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        font-family: "IBM Plex Mono", monospace;
+      }
+      h1 { margin: 4px 0 0; font-size: 1.2rem; }
+      .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+      .layout {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: minmax(360px, 460px) minmax(0, 1fr);
+      }
+      .panel { padding: 12px; }
+      .section-title {
+        margin: 0;
+        font-size: 0.95rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+        font-family: "IBM Plex Mono", monospace;
+      }
+      .subline { margin: 6px 0 0; color: var(--muted); font-size: 0.84rem; }
+      .row {
+        margin-top: 10px;
+        display: grid;
+        gap: 8px;
+        grid-template-columns: minmax(0, 1fr) 120px;
+      }
+      .row-3 {
+        margin-top: 8px;
+        display: grid;
+        gap: 8px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      input,
+      select,
+      textarea,
+      button,
+      a.btn {
+        font: inherit;
+        color: var(--text);
+      }
+      input,
+      select,
+      textarea {
+        width: 100%;
+        border: 1px solid #37537a;
+        border-radius: 10px;
+        background: #091426;
+        padding: 10px 12px;
+      }
+      textarea { resize: vertical; min-height: 74px; }
+      button,
+      a.btn {
+        border: 1px solid #3d5f8b;
+        border-radius: 10px;
+        min-height: 42px;
+        padding: 8px 12px;
+        background: linear-gradient(180deg, #203a61, #152b4c);
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      button.primary { border-color: #279eff; background: linear-gradient(180deg, #2fa5ff, #1d7dff); }
+      button.warn { border-color: #c59a49; color: #ffe3a8; }
+      button.danger { border-color: #b35f6c; color: #ffc2cb; }
+      button.good { border-color: #4eaf82; color: #b8ffd9; }
+      .table-wrap {
+        margin-top: 10px;
+        border: 1px solid #263d61;
+        border-radius: 12px;
+        overflow: auto;
+        max-height: 64vh;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 800px;
+      }
+      th,
+      td {
+        padding: 8px 10px;
+        border-bottom: 1px solid #1f334f;
+        text-align: left;
+        font-size: 0.84rem;
+      }
+      th {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: #11203a;
+        color: #b6c8e3;
+        letter-spacing: 0.04em;
+      }
+      .clickable-row { cursor: pointer; }
+      .clickable-row:hover { background: rgba(53, 96, 153, 0.25); }
+      .clickable-row.active { background: rgba(39, 158, 255, 0.2); }
+      .state-pill {
+        display: inline-flex;
+        padding: 2px 7px;
+        border-radius: 999px;
+        border: 1px solid #3a5d89;
+        font-size: 0.74rem;
+        font-family: "IBM Plex Mono", monospace;
+        text-transform: uppercase;
+      }
+      .state-active { color: var(--good); }
+      .state-review { color: var(--warn); }
+      .state-temp_ban,
+      .state-perm_ban { color: var(--bad); }
+      .stats-grid {
+        margin-top: 8px;
+        display: grid;
+        gap: 8px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      .stat {
+        border: 1px solid #2a4264;
+        border-radius: 12px;
+        background: var(--panel-soft);
+        padding: 8px;
+      }
+      .stat .label {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      .stat .value { margin: 4px 0 0; font-size: 0.98rem; font-weight: 800; }
+      .status-line { margin: 8px 0 0; font-size: 0.86rem; color: var(--muted); min-height: 22px; }
+      .status-line.good { color: var(--good); }
+      .status-line.bad { color: var(--bad); }
+      .status-line.warn { color: var(--warn); }
+      .mt8 { margin-top: 8px; }
+      @media (max-width: 1180px) {
+        .layout { grid-template-columns: 1fr; }
+        .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      }
+      @media (max-width: 700px) {
+        .row,
+        .row-3 { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body class="admin-auth-required">
+    <section id="admin-auth-overlay" class="auth-overlay" aria-hidden="false">
+      <form id="admin-auth-form" class="auth-card">
+        <p class="kicker">restricted console</p>
+        <h2 style="margin:0">Unlock User Activity Desk</h2>
+        <p id="admin-auth-status" class="status-line warn">Enter admin credentials.</p>
+        <input id="admin-auth-username" type="text" autocomplete="username" placeholder="Admin username" />
+        <div class="row">
+          <input id="admin-auth-password" type="password" autocomplete="current-password" placeholder="Admin password" />
+          <button id="admin-auth-password-toggle" type="button">Show</button>
+        </div>
+        <button id="admin-auth-submit" class="primary" type="submit">Unlock</button>
+      </form>
+    </section>
+
+    <main class="shell">
+      <header class="panel header">
+        <div>
+          <p class="kicker">moderation &amp; activity</p>
+          <h1>CrashLift User Activity &amp; Ban Desk</h1>
+        </div>
+        <div class="actions">
+          <span id="ops-health" class="state-pill state-review">Checking</span>
+          <a class="btn" href="/admin.html">Back To Control Desk</a>
+          <button id="admin-logout-btn" type="button">Sign Out</button>
+        </div>
+      </header>
+
+      <section class="layout">
+        <section class="panel">
+          <h2 class="section-title">Accounts</h2>
+          <p id="users-sync" class="subline">Loading users...</p>
+          <div class="row">
+            <input
+              id="users-search"
+              type="search"
+              name="users_search"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              placeholder="Search phone or user ID"
+            />
+            <select id="users-filter">
+              <option value="all">All users</option>
+              <option value="online">Online</option>
+              <option value="offline">Offline</option>
+              <option value="active">Active</option>
+              <option value="review">Review</option>
+              <option value="temp_ban">Temp Ban</option>
+              <option value="perm_ban">Permanent Ban</option>
+            </select>
+          </div>
+          <div class="row-3">
+            <button id="users-refresh-btn" type="button">Refresh Users</button>
+            <button id="users-clear-search-btn" type="button">Clear Search</button>
+            <input id="users-limit" type="number" min="20" max="1200" step="1" value="320" />
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>User</th>
+                  <th>Status</th>
+                  <th>Online</th>
+                  <th>Wallet</th>
+                  <th>Last Seen</th>
+                </tr>
+              </thead>
+              <tbody id="users-table-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2 class="section-title">Selected User</h2>
+          <p id="selected-user-meta" class="subline">Select a user from the left table.</p>
+          <div class="mt8">
+            <span id="selected-user-state" class="state-pill state-active">active</span>
+          </div>
+          <div id="selected-user-stats" class="stats-grid"></div>
+
+          <h2 class="section-title" style="margin-top:14px;">Account Actions</h2>
+          <textarea id="moderation-note" placeholder="Reason/note shown to user (recommended)"></textarea>
+          <div class="row mt8">
+            <input id="moderation-temp-hours" type="number" min="1" max="8760" step="1" value="24" />
+            <button id="action-temp-btn" class="warn" type="button">Temporary Ban</button>
+          </div>
+          <div class="row-3">
+            <button id="action-review-btn" type="button">Mark Review</button>
+            <button id="action-perm-btn" class="danger" type="button">Permanent Ban</button>
+            <button id="action-lift-btn" class="good" type="button">Lift Ban</button>
+          </div>
+          <p id="moderation-status" class="status-line">No moderation action yet.</p>
+
+          <h2 class="section-title" style="margin-top:14px;">Activity Timeline</h2>
+          <div class="row mt8">
+            <input id="activity-limit" type="number" min="20" max="800" step="1" value="240" />
+            <button id="activity-refresh-btn" type="button">Refresh Activity</button>
+          </div>
+          <p id="activity-sync" class="subline">No activity loaded yet.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Source</th>
+                  <th>Type</th>
+                  <th>Amount</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="activity-table-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <script src="admin-users.js?v=20260220a"></script>
+  </body>
+</html>

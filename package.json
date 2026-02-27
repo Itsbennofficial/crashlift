@@ -5,7 +5,8 @@
   "main": "server.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "start": "node server.js"
+    "start": "bash -lc 'if ss -ltn | grep -q \"*:8080\"; then echo \"CrashLift is already running on port 8080 (likely crashlift-app.service).\"; echo \"Use: systemctl --user status crashlift-app.service\"; exit 0; fi; node server.js'",
+    "start:force": "node server.js"
   },
   "keywords": [],
   "author": "",
