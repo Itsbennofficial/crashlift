@@ -28,6 +28,8 @@ const CRASH_HISTORY_MODAL_PAGE_SIZE = 40;
 const APP_UPDATE_CHECK_MS = 120000;
 const VISUAL_CURVE_WINDOW_SEC = 18;
 const VISUAL_CURVE_Y_MAX_MULT = 10;
+const VISUAL_CURVE_X_TICKS = 6;
+const VISUAL_CURVE_Y_SCALE = [1, 1.5, 2, 3, 5, 8, 10];
 
 const isNativeAppRuntime = (() => {
   try {
@@ -4563,51 +4565,55 @@ function drawAmbientStars(w, h, dt) {
   ctx.restore();
 }
 
+function buildSmoothCurvePath(points) {
+  const path = new Path2D();
+  if (!Array.isArray(points) || !points.length) return path;
+  path.moveTo(points[0].x, points[0].y);
+  if (points.length === 1) return path;
+  if (points.length === 2) {
+    path.lineTo(points[1].x, points[1].y);
+    return path;
+  }
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const midX = (points[i].x + points[i + 1].x) / 2;
+    const midY = (points[i].y + points[i + 1].y) / 2;
+    path.quadraticCurveTo(points[i].x, points[i].y, midX, midY);
+  }
+  const last = points[points.length - 1];
+  path.lineTo(last.x, last.y);
+  return path;
+}
+
 function drawStrategyGraphPanel(w, h) {
-  const padL = 42;
-  const padR = 20;
+  const padL = 44;
+  const padR = 16;
   const padT = 16;
-  const padB = 28;
+  const padB = 32;
   const plotW = Math.max(1, w - padL - padR);
   const plotH = Math.max(1, h - padT - padB);
+  const plotX0 = padL;
+  const plotX1 = w - padR;
+  const plotY0 = padT;
+  const plotY1 = h - padB;
 
   ctx.clearRect(0, 0, w, h);
 
   const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, "rgba(8, 23, 40, 1)");
-  bg.addColorStop(1, "rgba(5, 14, 28, 1)");
+  bg.addColorStop(0, "rgba(8, 28, 47, 1)");
+  bg.addColorStop(1, "rgba(5, 18, 33, 1)");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  ctx.strokeStyle = "rgba(95, 163, 214, 0.20)";
-  ctx.lineWidth = 1;
-  for (let i = 0; i <= 5; i += 1) {
-    const y = padT + (plotH / 5) * i;
-    ctx.beginPath();
-    ctx.moveTo(padL, y);
-    ctx.lineTo(w - padR, y);
-    ctx.stroke();
-  }
-  for (let i = 0; i <= 6; i += 1) {
-    const x = padL + (plotW / 6) * i;
-    ctx.beginPath();
-    ctx.moveTo(x, padT);
-    ctx.lineTo(x, h - padB);
-    ctx.stroke();
-  }
-
-  ctx.strokeStyle = "rgba(146, 196, 232, 0.44)";
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(padL, h - padB);
-  ctx.lineTo(w - padR, h - padB);
-  ctx.moveTo(padL, h - padB);
-  ctx.lineTo(padL, padT);
-  ctx.stroke();
+  const spot = ctx.createRadialGradient(w * 0.78, h * 0.22, 10, w * 0.78, h * 0.22, Math.max(w, h) * 0.9);
+  spot.addColorStop(0, "rgba(62, 210, 230, 0.16)");
+  spot.addColorStop(1, "rgba(62, 210, 230, 0)");
+  ctx.fillStyle = spot;
+  ctx.fillRect(0, 0, w, h);
 
   const elapsed = Math.max(0, Number(state.elapsed) || 0);
-  const windowSec = Math.max(6, Number(VISUAL_CURVE_WINDOW_SEC) || 18);
+  const windowSec = Math.max(8, Number(VISUAL_CURVE_WINDOW_SEC) || 18);
   const yCap = Math.max(2, Number(VISUAL_CURVE_Y_MAX_MULT) || 10);
+  const xTickCount = Math.max(4, Number(VISUAL_CURVE_X_TICKS) || 6);
   const runPoints = Array.isArray(state.points) ? state.points : [];
   const startSec = Math.max(0, elapsed - windowSec);
   const visible = runPoints.filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y) && p.x >= startSec);
@@ -4615,42 +4621,100 @@ function drawStrategyGraphPanel(w, h) {
     const xNorm = clamp((p.x - startSec) / windowSec, 0, 1);
     const yNorm = clamp(Math.log(Math.max(1, p.y)) / Math.log(yCap), 0, 1);
     return {
-      x: padL + xNorm * plotW,
-      y: h - padB - yNorm * plotH,
+      x: plotX0 + xNorm * plotW,
+      y: plotY1 - yNorm * plotH,
     };
   });
-  if (!points.length) points.push({ x: padL, y: h - padB });
+  if (!points.length) points.push({ x: plotX0, y: plotY1 });
 
-  const area = new Path2D();
-  area.moveTo(padL, h - padB);
-  points.forEach((p, i) => {
-    if (i === 0) area.lineTo(p.x, p.y);
-    else area.lineTo(p.x, p.y);
+  ctx.strokeStyle = "rgba(102, 161, 205, 0.12)";
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= xTickCount * 2; i += 1) {
+    const x = plotX0 + (plotW / (xTickCount * 2)) * i;
+    ctx.beginPath();
+    ctx.moveTo(x, plotY0);
+    ctx.lineTo(x, plotY1);
+    ctx.stroke();
+  }
+
+  const yTicks = VISUAL_CURVE_Y_SCALE
+    .filter((v) => Number.isFinite(v) && v >= 1 && v <= yCap)
+    .sort((a, b) => a - b);
+  const mapY = (mult) => {
+    const yNorm = clamp(Math.log(Math.max(1, mult)) / Math.log(yCap), 0, 1);
+    return plotY1 - yNorm * plotH;
+  };
+
+  yTicks.forEach((tick) => {
+    const y = mapY(tick);
+    const major = Math.abs(tick - Math.round(tick)) < 0.001 || tick === 1 || tick === yCap;
+    ctx.strokeStyle = major ? "rgba(113, 178, 226, 0.24)" : "rgba(102, 161, 205, 0.16)";
+    ctx.lineWidth = major ? 1.2 : 1;
+    ctx.beginPath();
+    ctx.moveTo(plotX0, y);
+    ctx.lineTo(plotX1, y);
+    ctx.stroke();
+
+    ctx.fillStyle = "rgba(167, 205, 233, 0.82)";
+    ctx.font = "10px 'Space Grotesk', sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`${tick.toFixed(tick % 1 === 0 ? 0 : 1)}x`, plotX0 - 8, y);
   });
+
+  ctx.strokeStyle = "rgba(158, 207, 239, 0.52)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(plotX0, plotY1);
+  ctx.lineTo(plotX1, plotY1);
+  ctx.moveTo(plotX0, plotY1);
+  ctx.lineTo(plotX0, plotY0);
+  ctx.stroke();
+
+  for (let i = 0; i <= xTickCount; i += 1) {
+    const x = plotX0 + (plotW / xTickCount) * i;
+    const sec = startSec + (windowSec / xTickCount) * i;
+    ctx.fillStyle = "rgba(157, 196, 226, 0.84)";
+    ctx.font = "10px 'Space Grotesk', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const label = i === xTickCount ? "Now" : `${Math.round(sec)}s`;
+    ctx.fillText(label, x, plotY1 + 7);
+  }
+
+  const smoothCurve = buildSmoothCurvePath(points);
   const last = points[points.length - 1];
-  area.lineTo(last.x, h - padB);
+  const area = new Path2D(smoothCurve);
+  area.lineTo(last.x, plotY1);
+  area.lineTo(plotX0, plotY1);
   area.closePath();
-  const areaGrad = ctx.createLinearGradient(0, padT, 0, h - padB);
-  areaGrad.addColorStop(0, "rgba(32, 219, 222, 0.42)");
-  areaGrad.addColorStop(1, "rgba(17, 93, 140, 0.08)");
+
+  const areaGrad = ctx.createLinearGradient(0, plotY0, 0, plotY1);
+  areaGrad.addColorStop(0, "rgba(46, 224, 228, 0.42)");
+  areaGrad.addColorStop(1, "rgba(20, 94, 137, 0.06)");
   ctx.fillStyle = areaGrad;
   ctx.fill(area);
 
-  const curve = new Path2D();
-  points.forEach((p, i) => {
-    if (i === 0) curve.moveTo(p.x, p.y);
-    else curve.lineTo(p.x, p.y);
-  });
-  ctx.strokeStyle = "rgba(61, 234, 255, 0.95)";
-  ctx.lineWidth = 3;
-  ctx.shadowColor = "rgba(41, 223, 255, 0.5)";
-  ctx.shadowBlur = 10;
-  ctx.stroke(curve);
+  ctx.strokeStyle = "rgba(47, 173, 221, 0.46)";
+  ctx.lineWidth = 6;
+  ctx.shadowColor = "rgba(42, 201, 241, 0.22)";
+  ctx.shadowBlur = 14;
+  ctx.stroke(smoothCurve);
+  ctx.strokeStyle = "rgba(86, 243, 255, 0.96)";
+  ctx.lineWidth = 2.6;
+  ctx.shadowBlur = 0;
+  ctx.stroke(smoothCurve);
   ctx.shadowBlur = 0;
 
-  ctx.fillStyle = "rgba(145, 235, 255, 0.95)";
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.0058);
+  ctx.strokeStyle = `rgba(112, 241, 255, ${0.35 + pulse * 0.45})`;
+  ctx.lineWidth = 1.4;
   ctx.beginPath();
-  ctx.arc(last.x, last.y, 3.5, 0, Math.PI * 2);
+  ctx.arc(last.x, last.y, 7 + pulse * 3, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(158, 248, 255, 0.98)";
+  ctx.beginPath();
+  ctx.arc(last.x, last.y, 3.8, 0, Math.PI * 2);
   ctx.fill();
 }
 
