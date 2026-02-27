@@ -2218,12 +2218,10 @@ async function applyBetPayoutWithBonusWithConn(conn, userId, betRow, payout) {
   let cashCredit = totalPayout;
   let bonusCredit = 0;
   if (bonusUsed > 0) {
+    // Bonus principal remains in bonus wallet; only winnings flow to cash wallet.
     const profit = round2(Math.max(0, totalPayout - betAmount));
-    const rolloverRemaining = round2(asNumber(wallet.bonus_rollover_remaining, 0));
-    const profitToCash = rolloverRemaining <= 0 ? profit : 0;
-    const profitToBonus = round2(Math.max(0, profit - profitToCash));
-    cashCredit = round2(cashUsed + profitToCash);
-    bonusCredit = round2(bonusUsed + profitToBonus);
+    cashCredit = round2(cashUsed + profit);
+    bonusCredit = round2(bonusUsed);
   }
 
   const newCashBalance = round2(asNumber(wallet.balance, 0) + cashCredit);

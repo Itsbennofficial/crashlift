@@ -2045,6 +2045,18 @@ h1 {
   margin-bottom: 6px;
 }
 
+.wallet-balance-breakdown {
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(105, 156, 224, 0.28);
+  background: rgba(9, 18, 33, 0.72);
+}
+
+.wallet-balance-breakdown .tiny {
+  margin: 0;
+}
+
 .deposit-row {
   grid-template-columns: 1fr auto;
   align-items: center;

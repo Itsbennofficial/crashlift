@@ -280,6 +280,8 @@ const ui = {
   withdrawStatus: document.getElementById("withdraw-status"),
   historyText: document.getElementById("history-text"),
   balance: document.getElementById("balance"),
+  walletRealBalance: document.getElementById("wallet-real-balance"),
+  walletBonusBalance: document.getElementById("wallet-bonus-balance"),
   houseEdge: document.getElementById("house-edge"),
   houseEdgeLabel: document.getElementById("house-edge-label"),
   serverHash: document.getElementById("server-hash"),
@@ -1081,18 +1083,14 @@ function refreshInstallButtonState() {
     if (ui.installAppCta) ui.installAppCta.hidden = true;
     return;
   }
-  if (!ui.installAppBtn) return;
+  if (!ui.installAppStatus) return;
   const standalone = window.matchMedia?.("(display-mode: standalone)")?.matches || window.navigator.standalone === true;
   if (standalone) {
-    ui.installAppBtn.disabled = true;
-    ui.installAppBtn.textContent = "App Installed";
     updateInstallCta("You are using the app mode.", "#8df4ba");
     return;
   }
-  ui.installAppBtn.disabled = false;
-  ui.installAppBtn.textContent = deferredInstallPrompt ? "Install Android App" : "Install Guide";
   if (!ui.installAppStatus?.textContent?.trim()) {
-    updateInstallCta("Install on Android for smoother performance and faster repeat visits.");
+    updateInstallCta("Download APK for smoother performance and faster repeat visits.");
   }
 }
 
@@ -1528,6 +1526,9 @@ async function applyAuthMeSession(me, opts = {}) {
     await loadWalletActivity();
     await fetchGrowthProfile();
     await fetchNotifications({ silent: true });
+    const streakReminder = buildStreakReminder(state.growth);
+    setLoginStatus(`${String(opts.greeting || `Welcome, ${state.currentUser}.`).trim()} ${streakReminder}`, "#8df4ba");
+    setGrowthStatus(streakReminder, "#9ad9ff");
   }
   updateUi();
   saveState();
@@ -2895,6 +2896,18 @@ function setGrowthBonusStatus(text, color = "#93a7c5") {
   ui.growthBonusStatus.style.color = color;
 }
 
+function buildStreakReminder(growth) {
+  if (!growth || typeof growth !== "object") {
+    return "Keep your daily streak active: claim reward and place at least one smart round today.";
+  }
+  const streak = Math.max(0, Number(growth.streakDays || 0));
+  const canClaim = !!growth?.missions?.dailyClaim?.available;
+  if (canClaim) {
+    return `Streak ${fmtWhole(streak)} days. Claim your daily reward now to keep it growing.`;
+  }
+  return `Streak ${fmtWhole(streak)} days active. Place a round today to keep momentum.`;
+}
+
 function renderGrowthBonusHistory(history) {
   if (!ui.growthBonusHistory) return;
   ui.growthBonusHistory.innerHTML = "";
@@ -4237,6 +4250,8 @@ function updateUi(dt = 1 / 60) {
   }
 
   ui.balance.textContent = fmtMoney(state.balance);
+  if (ui.walletRealBalance) ui.walletRealBalance.textContent = fmtMoney(state.realBalance);
+  if (ui.walletBonusBalance) ui.walletBonusBalance.textContent = fmtMoney(state.bonusBalance);
   if (ui.accountBalance) ui.accountBalance.textContent = fmtMoney(state.balance);
   if (ui.accountBonusBalance) ui.accountBonusBalance.textContent = fmtMoney(state.bonusBalance);
   if (ui.accountUser) {
