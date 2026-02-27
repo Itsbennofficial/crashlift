@@ -3406,6 +3406,74 @@ body.native-app .download-apk-link {
   display: none !important;
 }
 
+/* Theme refresh: strategy dashboard style */
+:root {
+  --bg: #06192a;
+  --panel: rgba(9, 31, 52, 0.76);
+  --line: #35ddf7;
+  --green: #29d38f;
+  --amber: #f5a85d;
+  --red: #ff6f7f;
+  --text: #e9f6ff;
+  --muted: #94b8ce;
+}
+
+body {
+  background:
+    radial-gradient(circle at 8% 0%, rgba(36, 118, 184, 0.26), transparent 40%),
+    radial-gradient(circle at 88% 4%, rgba(28, 179, 181, 0.22), transparent 42%),
+    linear-gradient(170deg, #041321 0%, #06192a 55%, #041321 100%);
+}
+
+.glass,
+.top-bar,
+.wallet-panel,
+.info-card,
+.bet-card,
+.accounts-panel,
+.notifications-panel {
+  border-color: rgba(87, 146, 191, 0.38) !important;
+  background: linear-gradient(165deg, rgba(8, 30, 50, 0.92), rgba(7, 24, 41, 0.92)) !important;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+}
+
+.game-panel {
+  border-color: rgba(96, 171, 222, 0.44) !important;
+  background: linear-gradient(180deg, rgba(7, 24, 40, 0.98), rgba(6, 20, 34, 0.98)) !important;
+}
+
+.game-panel::before,
+.game-panel::after,
+.panel-anim,
+.scanline {
+  display: none !important;
+}
+
+.btn.primary,
+.btn.accent {
+  background: linear-gradient(90deg, #19c6db, #2ccf9a) !important;
+  color: #043240 !important;
+  border-color: rgba(90, 231, 219, 0.62) !important;
+  box-shadow: 0 8px 20px rgba(34, 201, 176, 0.28);
+}
+
+.btn.ghost {
+  background: rgba(13, 45, 72, 0.82);
+  border-color: rgba(104, 167, 214, 0.48);
+  color: #cde8fb;
+}
+
+.ticker-strip {
+  background: linear-gradient(90deg, rgba(7, 29, 47, 0.96), rgba(6, 23, 38, 0.96));
+  border-color: rgba(84, 148, 198, 0.42);
+}
+
+.tick-low,
+.tick-mid,
+.tick-high {
+  color: #7cd5ff;
+}
+
 @media (min-width: 981px) and (max-width: 1320px) {
   .top-bar {
     grid-template-columns: minmax(0, 1fr) auto;

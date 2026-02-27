@@ -4561,9 +4561,104 @@ function drawAmbientStars(w, h, dt) {
   ctx.restore();
 }
 
+function drawStrategyGraphPanel(w, h) {
+  const padL = 42;
+  const padR = 20;
+  const padT = 16;
+  const padB = 28;
+  const plotW = Math.max(1, w - padL - padR);
+  const plotH = Math.max(1, h - padT - padB);
+
+  ctx.clearRect(0, 0, w, h);
+
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, "rgba(8, 23, 40, 1)");
+  bg.addColorStop(1, "rgba(5, 14, 28, 1)");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = "rgba(95, 163, 214, 0.20)";
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 5; i += 1) {
+    const y = padT + (plotH / 5) * i;
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(w - padR, y);
+    ctx.stroke();
+  }
+  for (let i = 0; i <= 6; i += 1) {
+    const x = padL + (plotW / 6) * i;
+    ctx.beginPath();
+    ctx.moveTo(x, padT);
+    ctx.lineTo(x, h - padB);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = "rgba(146, 196, 232, 0.44)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(padL, h - padB);
+  ctx.lineTo(w - padR, h - padB);
+  ctx.moveTo(padL, h - padB);
+  ctx.lineTo(padL, padT);
+  ctx.stroke();
+
+  const elapsed = Math.max(0, Number(state.elapsed) || 0);
+  const runMaxSec = Math.max(0.4, Math.log(Math.max(state.crashAt, 1.01)) / GROWTH_RATE);
+  const progress = state.status === "waiting" ? 0 : clamp(elapsed / runMaxSec, 0, 1);
+  const mult = Math.max(1, Number(state.multiplier) || 1);
+  const multNorm = clamp((mult - 1) / Math.max(0.01, state.crashAt - 1), 0, 1);
+
+  const samples = 80;
+  const points = [];
+  for (let i = 0; i <= samples; i += 1) {
+    const t = i / samples;
+    if (t > progress) break;
+    const x = padL + t * plotW;
+    const yCurve = Math.pow(t, 2.15) * (0.82 + multNorm * 0.18);
+    const y = h - padB - yCurve * plotH;
+    points.push({ x, y });
+  }
+  if (!points.length) points.push({ x: padL, y: h - padB });
+
+  const area = new Path2D();
+  area.moveTo(padL, h - padB);
+  points.forEach((p, i) => {
+    if (i === 0) area.lineTo(p.x, p.y);
+    else area.lineTo(p.x, p.y);
+  });
+  const last = points[points.length - 1];
+  area.lineTo(last.x, h - padB);
+  area.closePath();
+  const areaGrad = ctx.createLinearGradient(0, padT, 0, h - padB);
+  areaGrad.addColorStop(0, "rgba(32, 219, 222, 0.42)");
+  areaGrad.addColorStop(1, "rgba(17, 93, 140, 0.08)");
+  ctx.fillStyle = areaGrad;
+  ctx.fill(area);
+
+  const curve = new Path2D();
+  points.forEach((p, i) => {
+    if (i === 0) curve.moveTo(p.x, p.y);
+    else curve.lineTo(p.x, p.y);
+  });
+  ctx.strokeStyle = "rgba(61, 234, 255, 0.95)";
+  ctx.lineWidth = 3;
+  ctx.shadowColor = "rgba(41, 223, 255, 0.5)";
+  ctx.shadowBlur = 10;
+  ctx.stroke(curve);
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = "rgba(145, 235, 255, 0.95)";
+  ctx.beginPath();
+  ctx.arc(last.x, last.y, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function drawFlight(dt = 1 / 60) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
+  drawStrategyGraphPanel(w, h);
+  return;
   const pad = 20;
   const launchX = 14;
   const maxXPos = w * 0.9;
