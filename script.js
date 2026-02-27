@@ -30,6 +30,7 @@ const VISUAL_CURVE_WINDOW_SEC = 18;
 const VISUAL_CURVE_Y_MAX_MULT = 10;
 const VISUAL_CURVE_X_TICKS = 6;
 const VISUAL_CURVE_Y_SCALE = [1, 1.5, 2, 3, 5, 8, 10, 15, 20, 30, 50, 80, 100, 150, 200];
+let visualGraphYCap = VISUAL_CURVE_Y_MAX_MULT;
 
 const isNativeAppRuntime = (() => {
   try {
@@ -4570,23 +4571,25 @@ function buildSmoothCurvePath(points) {
   if (!Array.isArray(points) || !points.length) return path;
   path.moveTo(points[0].x, points[0].y);
   if (points.length === 1) return path;
-  if (points.length === 2) {
-    path.lineTo(points[1].x, points[1].y);
-    return path;
+  const tension = 0.9;
+  const k = tension / 6;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(points.length - 1, i + 2)];
+    const cp1x = p1.x + (p2.x - p0.x) * k;
+    const cp1y = p1.y + (p2.y - p0.y) * k;
+    const cp2x = p2.x - (p3.x - p1.x) * k;
+    const cp2y = p2.y - (p3.y - p1.y) * k;
+    path.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
   }
-  for (let i = 1; i < points.length - 1; i += 1) {
-    const midX = (points[i].x + points[i + 1].x) / 2;
-    const midY = (points[i].y + points[i + 1].y) / 2;
-    path.quadraticCurveTo(points[i].x, points[i].y, midX, midY);
-  }
-  const last = points[points.length - 1];
-  path.lineTo(last.x, last.y);
   return path;
 }
 
 function resolveVisualYAxisCap(multiplier) {
   const m = Math.max(1, Number(multiplier) || 1);
-  const target = Math.max(VISUAL_CURVE_Y_MAX_MULT, m * 1.25);
+  const target = Math.max(VISUAL_CURVE_Y_MAX_MULT, m * 1.65);
   const cap = VISUAL_CURVE_Y_SCALE.find((v) => v >= target) || VISUAL_CURVE_Y_SCALE[VISUAL_CURVE_Y_SCALE.length - 1];
   return Math.max(VISUAL_CURVE_Y_MAX_MULT, cap);
 }
@@ -4609,6 +4612,28 @@ function resolveVisualYTicks(yCap) {
   const uniq = Array.from(new Set(keep)).sort((a, b) => a - b);
   if (!uniq.includes(cap)) uniq.push(cap);
   return uniq.sort((a, b) => a - b);
+}
+
+function sampleMultiplierAtSec(series, sec) {
+  const t = Math.max(0, Number(sec) || 0);
+  if (!Array.isArray(series) || !series.length) return 1;
+  if (series.length === 1) return Math.max(1, Number(series[0]?.y) || 1);
+  if (t <= Number(series[0]?.x || 0)) return Math.max(1, Number(series[0]?.y) || 1);
+  const last = series[series.length - 1];
+  if (t >= Number(last?.x || 0)) return Math.max(1, Number(last?.y) || 1);
+  for (let i = 1; i < series.length; i += 1) {
+    const a = series[i - 1];
+    const b = series[i];
+    const ax = Number(a?.x || 0);
+    const bx = Number(b?.x || 0);
+    if (bx <= ax) continue;
+    if (t > bx) continue;
+    const ay = Math.max(1, Number(a?.y) || 1);
+    const by = Math.max(1, Number(b?.y) || 1);
+    const ratio = clamp((t - ax) / (bx - ax), 0, 1);
+    return ay + (by - ay) * ratio;
+  }
+  return Math.max(1, Number(last?.y) || 1);
 }
 
 function drawStrategyGraphPanel(w, h) {
@@ -4639,20 +4664,34 @@ function drawStrategyGraphPanel(w, h) {
 
   const elapsed = Math.max(0, Number(state.elapsed) || 0);
   const windowSec = Math.max(8, Number(VISUAL_CURVE_WINDOW_SEC) || 18);
-  const yCap = resolveVisualYAxisCap(state.multiplier);
+  const targetYCap = resolveVisualYAxisCap(state.multiplier);
+  const yCapEase = state.status === "running" ? 0.14 : 0.22;
+  visualGraphYCap += (targetYCap - visualGraphYCap) * yCapEase;
+  if (state.status !== "running") {
+    visualGraphYCap = Math.max(VISUAL_CURVE_Y_MAX_MULT, visualGraphYCap * 0.992);
+  }
+  const yCap = Math.max(VISUAL_CURVE_Y_MAX_MULT, round2(visualGraphYCap));
   const xTickCount = Math.max(4, Number(VISUAL_CURVE_X_TICKS) || 6);
   const runPoints = Array.isArray(state.points) ? state.points : [];
   const startSec = Math.max(0, elapsed - windowSec);
-  const visible = runPoints.filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y) && p.x >= startSec);
-  const points = visible.map((p) => {
-    const xNorm = clamp((p.x - startSec) / windowSec, 0, 1);
-    const yNorm = clamp(Math.log(Math.max(1, p.y)) / Math.log(yCap), 0, 1);
-    return {
-      x: plotX0 + xNorm * plotW,
-      y: plotY1 - yNorm * plotH,
-    };
-  });
-  if (!points.length) points.push({ x: plotX0, y: plotY1 });
+  const mapY = (mult) => {
+    const yNorm = clamp(Math.log(Math.max(1, mult)) / Math.log(yCap), 0, 1);
+    return plotY1 - yNorm * plotH * 0.86;
+  };
+  const series = runPoints.length
+    ? runPoints
+    : [{ x: 0, y: 1 }, { x: elapsed, y: Math.max(1, Number(state.multiplier) || 1) }];
+  const sampleCount = lowPowerProfile ? 72 : 132;
+  const points = [];
+  for (let i = 0; i <= sampleCount; i += 1) {
+    const ratio = i / sampleCount;
+    const sec = startSec + ratio * windowSec;
+    const sampledMult = state.status === "waiting" ? 1 : sampleMultiplierAtSec(series, sec);
+    points.push({
+      x: plotX0 + ratio * plotW,
+      y: mapY(sampledMult),
+    });
+  }
 
   ctx.strokeStyle = "rgba(102, 161, 205, 0.12)";
   ctx.lineWidth = 1;
@@ -4665,10 +4704,6 @@ function drawStrategyGraphPanel(w, h) {
   }
 
   const yTicks = resolveVisualYTicks(yCap);
-  const mapY = (mult) => {
-    const yNorm = clamp(Math.log(Math.max(1, mult)) / Math.log(yCap), 0, 1);
-    return plotY1 - yNorm * plotH * 0.92;
-  };
 
   yTicks.forEach((tick) => {
     const y = mapY(tick);
@@ -4698,18 +4733,18 @@ function drawStrategyGraphPanel(w, h) {
 
   for (let i = 0; i <= xTickCount; i += 1) {
     const x = plotX0 + (plotW / xTickCount) * i;
-    const sec = startSec + (windowSec / xTickCount) * i;
+    const secAgo = Math.round((windowSec / xTickCount) * (xTickCount - i));
     ctx.fillStyle = "rgba(157, 196, 226, 0.84)";
     ctx.font = "10px 'Space Grotesk', sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    const label = i === xTickCount ? "Now" : `${Math.round(sec)}s`;
+    const label = i === xTickCount ? "Now" : `-${secAgo}s`;
     ctx.fillText(label, x, plotY1 + 7);
   }
 
   const smoothCurve = buildSmoothCurvePath(points);
   const last = points[points.length - 1];
-  const fillCeilingY = plotY0 + plotH * 0.24;
+  const fillCeilingY = plotY0 + plotH * 0.38;
   const areaPoints = points.map((p) => ({ x: p.x, y: Math.max(p.y, fillCeilingY) }));
   const smoothAreaCurve = buildSmoothCurvePath(areaPoints);
   const areaLast = areaPoints[areaPoints.length - 1] || { x: plotX0, y: plotY1 };
@@ -4718,9 +4753,14 @@ function drawStrategyGraphPanel(w, h) {
   area.lineTo(plotX0, plotY1);
   area.closePath();
 
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(plotX0, plotY0, plotW, plotH);
+  ctx.clip();
+
   const areaGrad = ctx.createLinearGradient(0, plotY0, 0, plotY1);
-  areaGrad.addColorStop(0, "rgba(46, 224, 228, 0.42)");
-  areaGrad.addColorStop(1, "rgba(20, 94, 137, 0.06)");
+  areaGrad.addColorStop(0, "rgba(46, 224, 228, 0.18)");
+  areaGrad.addColorStop(1, "rgba(20, 94, 137, 0.02)");
   ctx.fillStyle = areaGrad;
   ctx.fill(area);
 
@@ -4745,6 +4785,7 @@ function drawStrategyGraphPanel(w, h) {
   ctx.beginPath();
   ctx.arc(last.x, last.y, 3.8, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
 }
 
 function drawFlight(dt = 1 / 60) {
