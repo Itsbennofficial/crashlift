@@ -4681,16 +4681,23 @@ function drawStrategyGraphPanel(w, h) {
   const series = runPoints.length
     ? runPoints
     : [{ x: 0, y: 1 }, { x: elapsed, y: Math.max(1, Number(state.multiplier) || 1) }];
-  const sampleCount = lowPowerProfile ? 72 : 132;
+  const curveEndSec = state.status === "waiting" ? startSec : Math.max(startSec, elapsed);
+  const visibleRatio = clamp((curveEndSec - startSec) / windowSec, 0, 1);
+  const sampleCountBase = lowPowerProfile ? 72 : 132;
+  const sampleCount = Math.max(2, Math.round(sampleCountBase * Math.max(0.08, visibleRatio)));
   const points = [];
   for (let i = 0; i <= sampleCount; i += 1) {
     const ratio = i / sampleCount;
-    const sec = startSec + ratio * windowSec;
+    const sec = startSec + ratio * (curveEndSec - startSec);
+    const xNorm = clamp((sec - startSec) / windowSec, 0, 1);
     const sampledMult = state.status === "waiting" ? 1 : sampleMultiplierAtSec(series, sec);
     points.push({
-      x: plotX0 + ratio * plotW,
+      x: plotX0 + xNorm * plotW,
       y: mapY(sampledMult),
     });
+  }
+  if (points.length === 2 && Math.abs(points[0].x - points[1].x) < 0.6) {
+    points[1].x = Math.min(plotX1, points[0].x + 1.5);
   }
 
   ctx.strokeStyle = "rgba(102, 161, 205, 0.12)";
