@@ -4614,28 +4614,6 @@ function resolveVisualYTicks(yCap) {
   return uniq.sort((a, b) => a - b);
 }
 
-function sampleMultiplierAtSec(series, sec) {
-  const t = Math.max(0, Number(sec) || 0);
-  if (!Array.isArray(series) || !series.length) return 1;
-  if (series.length === 1) return Math.max(1, Number(series[0]?.y) || 1);
-  if (t <= Number(series[0]?.x || 0)) return Math.max(1, Number(series[0]?.y) || 1);
-  const last = series[series.length - 1];
-  if (t >= Number(last?.x || 0)) return Math.max(1, Number(last?.y) || 1);
-  for (let i = 1; i < series.length; i += 1) {
-    const a = series[i - 1];
-    const b = series[i];
-    const ax = Number(a?.x || 0);
-    const bx = Number(b?.x || 0);
-    if (bx <= ax) continue;
-    if (t > bx) continue;
-    const ay = Math.max(1, Number(a?.y) || 1);
-    const by = Math.max(1, Number(b?.y) || 1);
-    const ratio = clamp((t - ax) / (bx - ax), 0, 1);
-    return ay + (by - ay) * ratio;
-  }
-  return Math.max(1, Number(last?.y) || 1);
-}
-
 function drawStrategyGraphPanel(w, h) {
   const padL = 44;
   const padR = 16;
@@ -4672,28 +4650,28 @@ function drawStrategyGraphPanel(w, h) {
   }
   const yCap = Math.max(VISUAL_CURVE_Y_MAX_MULT, round2(visualGraphYCap));
   const xTickCount = Math.max(4, Number(VISUAL_CURVE_X_TICKS) || 6);
-  const runPoints = Array.isArray(state.points) ? state.points : [];
   const startSec = Math.max(0, elapsed - windowSec);
   const mapY = (mult) => {
     const yNorm = clamp(Math.log(Math.max(1, mult)) / Math.log(yCap), 0, 1);
     return plotY1 - yNorm * plotH * 0.86;
   };
-  const series = runPoints.length
-    ? runPoints
-    : [{ x: 0, y: 1 }, { x: elapsed, y: Math.max(1, Number(state.multiplier) || 1) }];
   const curveEndSec = state.status === "waiting" ? startSec : Math.max(startSec, elapsed);
-  const visibleRatio = clamp((curveEndSec - startSec) / windowSec, 0, 1);
+  const visibleRatioRaw = clamp((curveEndSec - startSec) / windowSec, 0, 1);
+  const visibleRatio = state.status === "running" ? Math.max(0.03, visibleRatioRaw) : visibleRatioRaw;
   const sampleCountBase = lowPowerProfile ? 72 : 132;
   const sampleCount = Math.max(2, Math.round(sampleCountBase * Math.max(0.08, visibleRatio)));
+  const startY = mapY(1);
+  const targetMult = state.status === "waiting" ? 1 : Math.max(1, Number(state.multiplier) || 1);
+  const targetY = mapY(targetMult);
   const points = [];
   for (let i = 0; i <= sampleCount; i += 1) {
     const ratio = i / sampleCount;
-    const sec = startSec + ratio * (curveEndSec - startSec);
-    const xNorm = clamp((sec - startSec) / windowSec, 0, 1);
-    const sampledMult = state.status === "waiting" ? 1 : sampleMultiplierAtSec(series, sec);
+    const xNorm = clamp(ratio * visibleRatio, 0, 1);
+    const eased = Math.pow(ratio, 2.18) * (0.9 + 0.1 * Math.pow(ratio, 0.45));
+    const y = startY + (targetY - startY) * eased;
     points.push({
       x: plotX0 + xNorm * plotW,
-      y: mapY(sampledMult),
+      y,
     });
   }
   if (points.length === 2 && Math.abs(points[0].x - points[1].x) < 0.6) {
