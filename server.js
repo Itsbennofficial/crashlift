@@ -162,6 +162,16 @@ const PUBLIC_RATE_LIMIT_POLICIES = {
   "GET:/api/game/state": { windowMs: 10 * 1000, max: 240, keyMode: "user_or_ip" },
 };
 
+if (!DB_PASSWORD && !DB_SOCKET) {
+  throw new Error("Missing DB_PASSWORD. Set DB_PASSWORD in environment (or configure DB_SOCKET auth).");
+}
+if (!JWT_SECRET) {
+  throw new Error("Missing JWT_SECRET. Set JWT_SECRET in environment.");
+}
+if (!ADMIN_PASSWORD) {
+  throw new Error("Missing ADMIN_PASSWORD. Set ADMIN_PASSWORD in environment.");
+}
+
 function nowMs() {
   return Date.now();
 }
