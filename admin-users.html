@@ -317,6 +317,16 @@
           </div>
           <p id="moderation-status" class="status-line">No moderation action yet.</p>
 
+          <h2 class="section-title" style="margin-top:14px;">Direct User Message</h2>
+          <p class="subline">Sends an in-app notification to the selected account.</p>
+          <div class="row mt8">
+            <input id="message-target-phone" type="text" readonly placeholder="Select user to auto-fill number" />
+            <button id="message-send-btn" class="primary" type="button">Send Message</button>
+          </div>
+          <input id="message-title" class="mt8" type="text" maxlength="120" placeholder="Message title" value="Support Update" />
+          <textarea id="message-body" class="mt8" maxlength="2000" placeholder="Type message for this user"></textarea>
+          <p id="message-status" class="status-line">No message sent yet.</p>
+
           <h2 class="section-title" style="margin-top:14px;">Activity Timeline</h2>
           <div class="row mt8">
             <input id="activity-limit" type="number" min="20" max="800" step="1" value="240" />
@@ -341,6 +351,6 @@
       </section>
     </main>
 
-    <script src="admin-users.js?v=20260220a"></script>
+    <script src="admin-users.js?v=20260227b"></script>
   </body>
 </html>

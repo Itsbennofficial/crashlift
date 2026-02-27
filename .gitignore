@@ -24,3 +24,12 @@ Thumbs.db
 *.pid
 *.sock
 *.tmp
+
+# Mobile build artifacts
+mobile-web/
+downloads/*.apk
+downloads/*.aab
+android/.gradle/
+android/local.properties
+android/app/build/
+android/build/

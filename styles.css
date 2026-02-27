@@ -761,6 +761,29 @@ body.accounts-open .accounts-overlay {
   box-shadow: 0 0 0 1px rgba(56, 219, 151, 0.22) inset;
 }
 
+.notifications-actions {
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.notif-mark-all-btn {
+  min-height: 32px;
+  font-size: 0.72rem;
+  padding: 4px 8px;
+}
+
+.notification-item-text {
+  margin: 0;
+}
+
+.notification-item-action {
+  margin-top: 6px;
+  min-height: 28px;
+  font-size: 0.68rem;
+  padding: 4px 8px;
+}
+
 @keyframes spinRefresh {
   to {
     transform: rotate(360deg);
@@ -3147,8 +3170,183 @@ body.low-power-mode .live-badge .dot {
     border-radius: 10px;
   }
 
-  .brand-badge-icon {
-    width: 21px;
-    height: 21px;
+.brand-badge-icon {
+  width: 21px;
+  height: 21px;
+}
+}
+
+/* Strategy dashboard polish + install CTA */
+.install-app-cta {
+  margin-bottom: 8px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(104, 171, 236, 0.34);
+  background: linear-gradient(160deg, rgba(9, 20, 34, 0.86), rgba(8, 16, 28, 0.9));
+}
+
+.install-app-copy {
+  margin: 0 0 6px;
+  color: #c9def9;
+}
+
+#install-app-btn {
+  width: 100%;
+  min-height: 40px;
+}
+
+.download-apk-link {
+  display: inline-flex;
+  width: 100%;
+  justify-content: center;
+  margin-top: 6px;
+  text-decoration: none;
+}
+
+.game-panel::after {
+  background:
+    radial-gradient(circle at 18% 28%, rgba(93, 167, 245, 0.12), transparent 46%),
+    radial-gradient(circle at 76% 72%, rgba(70, 214, 190, 0.1), transparent 42%),
+    linear-gradient(130deg, rgba(6, 18, 31, 0.62), rgba(3, 10, 20, 0.38));
+}
+
+.message {
+  font-size: 0.84rem;
+  color: #d6e3f8;
+}
+
+@media (max-width: 980px) {
+  .game-panel {
+    height: clamp(240px, 34dvh, 300px);
+  }
+
+  .center-wait {
+    top: calc(48% - 54px);
+    font-size: 0.74rem;
+    padding: 5px 8px;
+  }
+
+  .message {
+    top: calc(48% + 58px);
+    font-size: 0.72rem;
+  }
+
+  .install-app-cta {
+    padding: 7px;
+  }
+}
+
+/* Native app update prompt + final layout guardrails */
+.app-update-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 64;
+  display: none;
+  place-items: center;
+  padding: 16px;
+  background: rgba(3, 8, 16, 0.58);
+}
+
+body.app-update-open .app-update-modal {
+  display: grid;
+}
+
+body.force-update-required .app-update-modal {
+  background: rgba(3, 8, 16, 0.78);
+}
+
+.app-update-card {
+  width: min(100%, 420px);
+  border-radius: 14px;
+  padding: 14px;
+  display: grid;
+  gap: 8px;
+  border-color: rgba(106, 176, 244, 0.44);
+}
+
+.app-update-card h3 {
+  margin: 0;
+  font-family: "Orbitron", sans-serif;
+  font-size: 1.02rem;
+}
+
+.app-update-actions {
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+body.native-app .install-app-cta {
+  display: none !important;
+}
+
+body.native-app .download-apk-link {
+  display: none !important;
+}
+
+@media (min-width: 981px) and (max-width: 1320px) {
+  .top-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand actions"
+      "meta meta";
+    row-gap: 6px;
+  }
+
+  .top-bar > div:first-child {
+    grid-area: brand;
+  }
+
+  .quick-actions {
+    grid-area: actions;
+    align-self: start;
+    justify-self: end;
+  }
+
+  .meta {
+    grid-area: meta;
+    justify-self: start;
+    width: 100%;
+  }
+}
+
+@media (max-width: 980px) {
+  .top-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand actions"
+      "meta meta";
+    row-gap: 6px;
+  }
+
+  .top-bar > div:first-child {
+    grid-area: brand;
+  }
+
+  .quick-actions {
+    grid-area: actions;
+    align-self: start;
+    justify-self: end;
+  }
+
+  .meta {
+    grid-area: meta;
+    width: 100%;
+    justify-self: start;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .meta::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .app-update-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .notifications-actions {
+    grid-template-columns: 1fr;
   }
 }

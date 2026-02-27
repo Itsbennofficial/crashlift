@@ -25,6 +25,22 @@ const UI_UPDATE_INTERVAL_MS = 90;
 const MAX_CRASH_HISTORY_ITEMS = 200;
 const CRASH_HISTORY_PREVIEW_COUNT = 8;
 const CRASH_HISTORY_MODAL_PAGE_SIZE = 40;
+const APP_UPDATE_CHECK_MS = 120000;
+
+const isNativeAppRuntime = (() => {
+  try {
+    if (!window.Capacitor) return false;
+    if (typeof window.Capacitor.isNativePlatform === "function") {
+      return window.Capacitor.isNativePlatform();
+    }
+    if (typeof window.Capacitor.getPlatform === "function") {
+      return window.Capacitor.getPlatform() !== "web";
+    }
+    return false;
+  } catch {
+    return false;
+  }
+})();
 
 const state = {
   round: 1,
@@ -89,6 +105,7 @@ const state = {
   previousRound: null,
   bettingPaused: false,
   pauseReason: "",
+  syncFailureCount: 0,
   serverRoundStatus: "waiting",
   syncedRunElapsedSec: 0,
   fake: {
@@ -198,6 +215,8 @@ const ui = {
   notificationsOverlay: document.getElementById("notifications-overlay"),
   notificationsRefreshBtn: document.getElementById("notifications-refresh-btn"),
   notificationsRefreshLabel: document.getElementById("notifications-refresh-label"),
+  notificationsMarkAllBtn: document.getElementById("notifications-mark-all-btn"),
+  notificationsStatus: document.getElementById("notifications-status"),
   notificationsList: document.getElementById("notifications-list"),
   notificationsUnread: document.getElementById("notifications-unread"),
   accountsBonusDot: document.getElementById("accounts-bonus-dot"),
@@ -280,6 +299,10 @@ const ui = {
   feedbackContact: document.getElementById("feedback-contact"),
   feedbackMessage: document.getElementById("feedback-message"),
   feedbackSendBtn: document.getElementById("feedback-send-btn"),
+  installAppCta: document.querySelector(".install-app-cta"),
+  installAppBtn: document.getElementById("install-app-btn"),
+  downloadApkLink: document.getElementById("download-apk-link"),
+  installAppStatus: document.getElementById("install-app-status"),
   feedbackStatus: document.getElementById("feedback-status"),
   feedbackRefreshBtn: document.getElementById("feedback-refresh-btn"),
   feedbackRequests: document.getElementById("feedback-requests"),
@@ -308,6 +331,14 @@ const ui = {
   crashHistoryLoadMoreBtn: document.getElementById("crash-history-load-more-btn"),
   crashHistoryLatestBtn: document.getElementById("crash-history-latest-btn"),
   openCrashHistoryBtn: document.getElementById("open-crash-history-btn"),
+  appUpdateModal: document.getElementById("app-update-modal"),
+  appUpdateTitle: document.getElementById("app-update-title"),
+  appUpdateVersion: document.getElementById("app-update-version"),
+  appUpdateSize: document.getElementById("app-update-size"),
+  appUpdateNotes: document.getElementById("app-update-notes"),
+  appUpdateStatus: document.getElementById("app-update-status"),
+  appUpdateLater: document.getElementById("app-update-later"),
+  appUpdateNow: document.getElementById("app-update-now"),
   slots: [0, 1].map((slot) => ({
     amountInput: document.getElementById(`bet-amount-${slot}`),
     autoBet: document.getElementById(`auto-bet-${slot}`),
@@ -333,6 +364,12 @@ let roundSyncBusy = false;
 let growthProfileSyncBusy = false;
 let nextGrowthProfileSyncAt = 0;
 let lastUiUpdateAt = 0;
+let deferredInstallPrompt = null;
+let serviceWorkerReady = false;
+let appUpdateCheckTimer = null;
+let appUpdateInfo = null;
+let nativeAppLifecycleBound = false;
+let browserVisibilityLifecycleBound = false;
 let lastPulseFeedSignature = "";
 let pulseFeedFreezeOnWaiting = false;
 let pulseFeedFrozenRoundId = 0;
@@ -352,6 +389,7 @@ const lowPowerProfile = prefersReducedMotion || lowPowerDevice;
 const richVisualsEnabled = !lowPowerProfile && !slowNetwork && !isMobileViewport();
 document.body.classList.toggle("low-power-mode", lowPowerProfile);
 document.body.classList.toggle("lite-visual-mode", !richVisualsEnabled);
+document.body.classList.toggle("native-app", isNativeAppRuntime);
 const audio = {
   unlocked: false,
   pendingUnlockBind: false,
@@ -395,6 +433,15 @@ function fmtWhole(v) {
   const n = Number(v);
   if (!Number.isFinite(n)) return "0";
   return Math.round(n).toLocaleString("en-KE");
+}
+
+function fmtBytes(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return "--";
+  const mb = n / (1024 * 1024);
+  if (mb >= 1) return `${mb.toFixed(2)} MB`;
+  const kb = n / 1024;
+  return `${kb.toFixed(1)} KB`;
 }
 
 function round2(v) {
@@ -562,6 +609,7 @@ async function apiJson(path, options = {}) {
   const method = String(options.method || "GET").toUpperCase();
   const retries = Math.max(0, Number(options.retries ?? (method === "GET" ? 1 : 0)) || 0);
   const retryDelayMs = Math.max(80, Number(options.retryDelayMs) || 180);
+  const timeoutMs = Math.max(2500, Number(options.timeoutMs) || 12000);
   const retryStatuses = new Set(
     Array.isArray(options.retryOnStatuses) && options.retryOnStatuses.length
       ? options.retryOnStatuses.map((v) => Number(v))
@@ -570,7 +618,10 @@ async function apiJson(path, options = {}) {
 
   let lastErr = null;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
+    let timeoutId = null;
     try {
+      const controller = new AbortController();
+      timeoutId = setTimeout(() => controller.abort(new Error("timeout")), timeoutMs);
       const response = await fetch(path, {
         method,
         headers: {
@@ -579,7 +630,9 @@ async function apiJson(path, options = {}) {
         },
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
         credentials: "same-origin",
+        signal: controller.signal,
       });
+      if (timeoutId) clearTimeout(timeoutId);
 
       let data = null;
       try {
@@ -603,11 +656,27 @@ async function apiJson(path, options = {}) {
       }
       return data;
     } catch (err) {
-      lastErr = err;
+      if (timeoutId) clearTimeout(timeoutId);
+      const aborted = String(err?.name || "").toLowerCase() === "aborterror";
+      if (aborted && !err.status) {
+        const timeoutErr = new Error("Request timed out. Check connection and try again.");
+        timeoutErr.status = 0;
+        lastErr = timeoutErr;
+      } else if (!err.status && !navigator.onLine) {
+        const offlineErr = new Error("You appear offline. Reconnect and retry.");
+        offlineErr.status = 0;
+        lastErr = offlineErr;
+      } else if (!err.status && err.message) {
+        const networkErr = new Error(`Network error: ${err.message}`);
+        networkErr.status = 0;
+        lastErr = networkErr;
+      } else {
+        lastErr = err;
+      }
       if (attempt >= retries) break;
-      const status = Number(err?.status || 0);
+      const status = Number(lastErr?.status || 0);
       const retriable = !status || retryStatuses.has(status);
-      if (!retriable) throw err;
+      if (!retriable) throw lastErr;
       await new Promise((resolve) => setTimeout(resolve, retryDelayMs * (attempt + 1)));
     }
   }
@@ -665,7 +734,7 @@ function initAudio() {
   audio.music = new Audio("assets/audio/music-loop.mp3");
   audio.music.loop = true;
   audio.music.volume = 0.28;
-  audio.music.preload = "auto";
+  audio.music.preload = lowPowerProfile ? "metadata" : "auto";
   audio.music.addEventListener("ended", () => {
     if (!state.musicMuted) audio.music.play().catch(() => {});
   });
@@ -673,18 +742,22 @@ function initAudio() {
   audio.rhythm = new Audio("assets/audio/rhythm-loop.mp3");
   audio.rhythm.loop = true;
   audio.rhythm.volume = 0.08;
-  audio.rhythm.preload = "auto";
+  audio.rhythm.preload = lowPowerProfile ? "metadata" : "auto";
   audio.rhythm.addEventListener("ended", () => {
     if (!state.musicMuted) audio.rhythm.play().catch(() => {});
   });
 
   audio.sfx.bet = new Audio("assets/audio/sfx-bet.mp3");
+  audio.sfx.bet.preload = lowPowerProfile ? "none" : "auto";
   audio.sfx.bet.volume = 0.26;
   audio.sfx.cashout = new Audio("assets/audio/sfx-cashout.mp3");
+  audio.sfx.cashout.preload = lowPowerProfile ? "none" : "auto";
   audio.sfx.cashout.volume = 0.22;
   audio.sfx.crash = new Audio("assets/audio/sfx-crash.mp3");
+  audio.sfx.crash.preload = lowPowerProfile ? "none" : "auto";
   audio.sfx.crash.volume = 0.35;
   audio.sfx.start = new Audio("assets/audio/sfx-bet.mp3");
+  audio.sfx.start.preload = lowPowerProfile ? "none" : "auto";
   audio.sfx.start.volume = 0.2;
 
   bindAudioUnlock();
@@ -716,6 +789,62 @@ function toggleMusicMute() {
     bindAudioUnlock();
   }
   startAudioLoops();
+}
+
+function handleAudioAppVisibility(active) {
+  const isActive = !!active;
+  if (!isActive) {
+    stopAudioLoops();
+    return;
+  }
+  if (!state.musicMuted) startAudioLoops();
+}
+
+async function bindNativeAppLifecycle() {
+  if (nativeAppLifecycleBound) return;
+  if (!isNativeAppRuntime || !window.Capacitor?.Plugins?.App) return;
+  nativeAppLifecycleBound = true;
+  const appPlugin = window.Capacitor.Plugins.App;
+  try {
+    await appPlugin.addListener("appStateChange", ({ isActive }) => {
+      handleAudioAppVisibility(!!isActive);
+    });
+    await appPlugin.addListener("pause", () => {
+      handleAudioAppVisibility(false);
+    });
+    await appPlugin.addListener("resume", () => {
+      handleAudioAppVisibility(true);
+      checkForNativeAppUpdate({ silent: true }).catch(() => {});
+    });
+  } catch {
+    // Ignore optional native lifecycle listener failures.
+    nativeAppLifecycleBound = false;
+  }
+}
+
+function bindBrowserVisibilityAudioLifecycle() {
+  if (browserVisibilityLifecycleBound) return;
+  browserVisibilityLifecycleBound = true;
+  document.addEventListener("visibilitychange", () => {
+    handleAudioAppVisibility(!document.hidden);
+  });
+  window.addEventListener("pagehide", () => {
+    handleAudioAppVisibility(false);
+  });
+  window.addEventListener("pageshow", () => {
+    handleAudioAppVisibility(!document.hidden);
+  });
+}
+
+async function unregisterPwaServiceWorkers() {
+  if (!("serviceWorker" in navigator)) return false;
+  try {
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map((reg) => reg.unregister()));
+    return regs.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 function sanitizeBetAmount(value) {
@@ -837,6 +966,7 @@ function refreshModeUi() {
   if (ui.accountWithdrawBtn) ui.accountWithdrawBtn.disabled = !canUseWithdraw;
   if (ui.accountWithdrawAmount) ui.accountWithdrawAmount.disabled = !canUseWithdraw;
   if (ui.notificationsToggle) ui.notificationsToggle.disabled = restricted;
+  if (ui.notificationsMarkAllBtn) ui.notificationsMarkAllBtn.disabled = restricted || state.notificationsUnread <= 0;
   if (ui.modeRealBtn) ui.modeRealBtn.disabled = restricted;
   if (ui.feedbackSendBtn) ui.feedbackSendBtn.disabled = false;
   if (ui.feedbackType) ui.feedbackType.disabled = false;
@@ -931,6 +1061,230 @@ function setGameMode(mode, opts = {}) {
   saveState();
   updateUi();
   return true;
+}
+
+function updateInstallCta(message = "", tone = "#93a7c5") {
+  if (!ui.installAppStatus) return;
+  if (message) ui.installAppStatus.textContent = message;
+  ui.installAppStatus.style.color = tone;
+}
+
+function refreshInstallButtonState() {
+  if (isNativeAppRuntime) {
+    if (ui.installAppCta) ui.installAppCta.hidden = true;
+    return;
+  }
+  if (!ui.installAppBtn) return;
+  const standalone = window.matchMedia?.("(display-mode: standalone)")?.matches || window.navigator.standalone === true;
+  if (standalone) {
+    ui.installAppBtn.disabled = true;
+    ui.installAppBtn.textContent = "App Installed";
+    updateInstallCta("You are using the app mode.", "#8df4ba");
+    return;
+  }
+  ui.installAppBtn.disabled = false;
+  ui.installAppBtn.textContent = deferredInstallPrompt ? "Install Android App" : "Install Guide";
+  if (!ui.installAppStatus?.textContent?.trim()) {
+    updateInstallCta("Install on Android for smoother performance and faster repeat visits.");
+  }
+}
+
+async function refreshApkDownloadLink() {
+  if (isNativeAppRuntime) {
+    if (ui.downloadApkLink) ui.downloadApkLink.hidden = true;
+    return;
+  }
+  if (!ui.downloadApkLink) return;
+  try {
+    const res = await fetch("/downloads/crashlift-latest.apk", { method: "HEAD", cache: "no-store" });
+    const available = res.ok;
+    ui.downloadApkLink.hidden = !available;
+  } catch {
+    ui.downloadApkLink.hidden = true;
+  }
+}
+
+async function registerPwaServiceWorker() {
+  if (isNativeAppRuntime) {
+    await unregisterPwaServiceWorkers();
+    serviceWorkerReady = false;
+    return false;
+  }
+  if (!("serviceWorker" in navigator)) return false;
+  try {
+    await navigator.serviceWorker.register("/service-worker.js", { scope: "/" });
+    serviceWorkerReady = true;
+    return true;
+  } catch {
+    serviceWorkerReady = false;
+    return false;
+  }
+}
+
+async function handleInstallAppClick() {
+  if (isNativeAppRuntime) return;
+  if (deferredInstallPrompt) {
+    try {
+      deferredInstallPrompt.prompt();
+      const outcome = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      refreshInstallButtonState();
+      if (outcome?.outcome === "accepted") {
+        updateInstallCta("Install accepted. Opening app experience shortly.", "#8df4ba");
+      } else {
+        updateInstallCta("Install dismissed. You can try again anytime.", "#ffd6a3");
+      }
+      return;
+    } catch {
+      deferredInstallPrompt = null;
+      refreshInstallButtonState();
+    }
+  }
+
+  const ua = String(navigator.userAgent || "").toLowerCase();
+  const android = ua.includes("android");
+  if (android) {
+    updateInstallCta("Open browser menu and tap 'Install app' / 'Add to Home screen'.", "#9ad9ff");
+  } else {
+    updateInstallCta("Android app install is available on Android Chrome/Edge.", "#ffd6a3");
+  }
+}
+
+function setAppUpdateModalOpen(open) {
+  const next = !!open;
+  document.body.classList.toggle("app-update-open", next);
+  document.body.classList.toggle("force-update-required", next && !!appUpdateInfo?.forceUpdate);
+  if (ui.appUpdateModal) {
+    ui.appUpdateModal.setAttribute("aria-hidden", next ? "false" : "true");
+  }
+}
+
+function compareVersionName(current, next) {
+  const a = String(current || "").split(".").map((v) => Number(v) || 0);
+  const b = String(next || "").split(".").map((v) => Number(v) || 0);
+  const size = Math.max(a.length, b.length);
+  for (let i = 0; i < size; i += 1) {
+    const av = a[i] || 0;
+    const bv = b[i] || 0;
+    if (bv > av) return 1;
+    if (bv < av) return -1;
+  }
+  return 0;
+}
+
+async function getNativeAppBuildInfo() {
+  if (!isNativeAppRuntime || !window.Capacitor?.Plugins?.App) return null;
+  try {
+    const info = await window.Capacitor.Plugins.App.getInfo();
+    return {
+      versionName: String(info?.version || "").trim(),
+      versionCode: Number(info?.build || 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function renderAppUpdateModal(updateMeta, currentBuild) {
+  if (!ui.appUpdateModal || !updateMeta) return;
+  const forced = !!updateMeta.forceUpdate;
+  if (ui.appUpdateTitle) {
+    ui.appUpdateTitle.textContent = forced
+      ? `CrashLift ${updateMeta.versionName || "update"} is required`
+      : `CrashLift ${updateMeta.versionName || "update"} is ready`;
+  }
+  if (ui.appUpdateVersion) {
+    const currentName = String(currentBuild?.versionName || "--");
+    const currentCode = Number(currentBuild?.versionCode || 0);
+    const latestCode = Number(updateMeta.versionCode || 0);
+    ui.appUpdateVersion.textContent = `Current ${currentName} (${currentCode || "-"}) -> New ${updateMeta.versionName || "-"} (${latestCode || "-"})`;
+  }
+  if (ui.appUpdateSize) {
+    ui.appUpdateSize.textContent = `Download size: ${fmtBytes(updateMeta.apkSizeBytes)}`;
+  }
+  if (ui.appUpdateNotes) {
+    ui.appUpdateNotes.textContent = String(updateMeta.notes || "Bug fixes, stability upgrades, and UI polish.");
+  }
+  if (ui.appUpdateStatus) {
+    ui.appUpdateStatus.textContent = forced
+      ? "This update is required to continue. Install now."
+      : "Install now for the latest fixes and smoother real-time sync.";
+    ui.appUpdateStatus.style.color = forced ? "#ffd6a3" : "#9ad9ff";
+  }
+  if (ui.appUpdateLater) {
+    ui.appUpdateLater.hidden = forced;
+    ui.appUpdateLater.disabled = forced;
+  }
+  setAppUpdateModalOpen(true);
+}
+
+async function checkForNativeAppUpdate(opts = {}) {
+  if (!isNativeAppRuntime) return false;
+  const silent = opts.silent !== false;
+  try {
+    const currentBuild = await getNativeAppBuildInfo();
+    const meta = await apiJson("/downloads/app-update.json", {
+      retries: 1,
+      retryDelayMs: 250,
+      timeoutMs: 9000,
+    });
+    if (!meta || typeof meta !== "object") return false;
+    const latestCode = Number(meta.versionCode || 0);
+    const currentCode = Number(currentBuild?.versionCode || 0);
+    const latestName = String(meta.versionName || "").trim();
+    const currentName = String(currentBuild?.versionName || "").trim();
+    const minRequiredCode = Number(meta.minRequiredVersionCode || 0);
+    const newerByCode = Number.isFinite(latestCode) && latestCode > currentCode;
+    const newerByName = compareVersionName(currentName, latestName) > 0;
+    const blockedByMinRequired = Number.isFinite(minRequiredCode) && minRequiredCode > currentCode;
+    if (!newerByCode && !newerByName && !blockedByMinRequired) return false;
+
+    appUpdateInfo = {
+      versionCode: latestCode,
+      versionName: latestName,
+      apkUrl: String(meta.apkUrl || "/downloads/crashlift-latest.apk"),
+      apkSizeBytes: Number(meta.apkSizeBytes || 0),
+      notes: String(meta.notes || ""),
+      releasedAt: Number(meta.releasedAt || 0),
+      forceUpdate: !!meta.forceUpdate,
+      minRequiredVersionCode: minRequiredCode,
+    };
+    renderAppUpdateModal(appUpdateInfo, currentBuild);
+    return true;
+  } catch (err) {
+    if (!silent && ui.appUpdateStatus) {
+      ui.appUpdateStatus.textContent = `Update check failed: ${err.message || "network error"}`;
+      ui.appUpdateStatus.style.color = "#ffb3b3";
+    }
+    return false;
+  }
+}
+
+function scheduleNativeAppUpdateChecks() {
+  if (!isNativeAppRuntime) return;
+  if (appUpdateCheckTimer) clearInterval(appUpdateCheckTimer);
+  appUpdateCheckTimer = setInterval(() => {
+    checkForNativeAppUpdate({ silent: true }).catch(() => {});
+  }, APP_UPDATE_CHECK_MS);
+}
+
+async function installNativeAppUpdateNow() {
+  if (!appUpdateInfo?.apkUrl) return;
+  const href = new URL(appUpdateInfo.apkUrl, window.location.origin).toString();
+  if (ui.appUpdateStatus) {
+    ui.appUpdateStatus.textContent = "Starting update download...";
+    ui.appUpdateStatus.style.color = "#8df4ba";
+  }
+  try {
+    const browserPlugin = window.Capacitor?.Plugins?.Browser;
+    if (browserPlugin && typeof browserPlugin.open === "function") {
+      await browserPlugin.open({ url: href });
+      return;
+    }
+  } catch {
+    // Fall back below.
+  }
+  window.location.assign(href);
 }
 
 function getSavedLogin() {
@@ -1178,6 +1532,15 @@ function renderNotificationsMenu() {
     ui.notificationsUnread.hidden = unread <= 0;
     ui.notificationsUnread.textContent = unread > 99 ? "99+" : String(unread);
   }
+  if (ui.notificationsMarkAllBtn) {
+    ui.notificationsMarkAllBtn.disabled = unread <= 0;
+  }
+  if (ui.notificationsStatus) {
+    ui.notificationsStatus.textContent = unread > 0
+      ? `${fmtWhole(unread)} unread notification${unread === 1 ? "" : "s"}.`
+      : "All notifications are read.";
+    ui.notificationsStatus.style.color = "";
+  }
   if (!ui.notificationsList) return;
   ui.notificationsList.innerHTML = "";
   const rows = Array.isArray(state.notifications) ? state.notifications : [];
@@ -1188,11 +1551,24 @@ function renderNotificationsMenu() {
     ui.notificationsList.appendChild(empty);
   } else {
     rows.slice(0, 50).forEach((row) => {
-      const p = document.createElement("p");
-      p.className = `activity-item ${row.read ? "activity-deposit" : "activity-withdraw"}`;
-      p.dataset.notificationId = String(row.id);
-      p.textContent = `${formatActivityTime(row.createdAt)} · ${row.title}: ${row.message}${row.read ? "" : " (new)"}`;
-      ui.notificationsList.appendChild(p);
+      const wrap = document.createElement("div");
+      wrap.className = `activity-item ${row.read ? "activity-deposit" : "activity-withdraw"}`;
+      wrap.dataset.notificationId = String(row.id);
+
+      const text = document.createElement("p");
+      text.className = "notification-item-text";
+      text.textContent = `${formatActivityTime(row.createdAt)} · ${row.title}: ${row.message}${row.read ? "" : " (new)"}`;
+
+      const action = document.createElement("button");
+      action.type = "button";
+      action.className = "btn ghost notification-item-action";
+      action.dataset.notificationAction = "mark-read";
+      action.dataset.notificationId = String(row.id);
+      action.textContent = row.read ? "Read" : "Mark Read";
+      action.disabled = !!row.read;
+
+      wrap.append(text, action);
+      ui.notificationsList.appendChild(wrap);
     });
   }
   const hasBonusClaim = Math.max(0, Number(state.bonusBalance || 0)) > 0
@@ -1326,6 +1702,39 @@ async function markNotificationRead(id) {
   }
 }
 
+async function markAllNotificationsRead() {
+  if (isAccountRestricted()) return;
+  if (!isAuthenticated()) return;
+  const unread = state.notifications.filter((n) => !n.read);
+  if (!unread.length) {
+    renderNotificationsMenu();
+    return;
+  }
+  if (ui.notificationsMarkAllBtn) ui.notificationsMarkAllBtn.disabled = true;
+  if (ui.notificationsStatus) {
+    ui.notificationsStatus.textContent = "Marking all as read...";
+    ui.notificationsStatus.style.color = "#9ad9ff";
+  }
+  try {
+    await apiJson("/api/notifications/read-all", {
+      method: "POST",
+      body: {},
+    });
+    state.notifications = state.notifications.map((n) => ({ ...n, read: true }));
+    state.notificationsUnread = 0;
+    renderNotificationsMenu();
+  } catch (err) {
+    if (ui.notificationsStatus) {
+      ui.notificationsStatus.textContent = `Could not mark all read: ${err.message || "error"}`;
+      ui.notificationsStatus.style.color = "#ffb3b3";
+    }
+  } finally {
+    if (ui.notificationsMarkAllBtn) {
+      ui.notificationsMarkAllBtn.disabled = state.notificationsUnread <= 0;
+    }
+  }
+}
+
 function closeWithdrawModal(opts = {}) {
   document.body.classList.remove("withdraw-modal-open", "withdraw-modal-loading", "withdraw-modal-result", "withdraw-modal-confirm");
   if (ui.withdrawModal) ui.withdrawModal.setAttribute("aria-hidden", "true");
@@ -1415,6 +1824,8 @@ function startGameIfNeeded() {
     state.accountActivity = [];
   }
   initAudio();
+  bindNativeAppLifecycle().catch(() => {});
+  bindBrowserVisibilityAudioLifecycle();
   state.balance = state.gameMode === "real" ? state.realBalance : state.demoBalance;
   syncBetControlsFromState();
   setMobileBalanceOpen(false);
@@ -1442,6 +1853,10 @@ function startGameIfNeeded() {
   if (isAuthenticated()) {
     fetchGrowthProfile().catch(() => {});
     fetchNotifications({ silent: true }).catch(() => {});
+  }
+  if (isNativeAppRuntime) {
+    checkForNativeAppUpdate({ silent: true }).catch(() => {});
+    scheduleNativeAppUpdateChecks();
   }
   rafId = requestAnimationFrame(tick);
 }
@@ -1511,6 +1926,11 @@ async function syncRiskPauseState() {
   roundSyncBusy = true;
   try {
     const data = await apiJson("/api/game/state", { retries: 2, retryDelayMs: 160 });
+    state.syncFailureCount = 0;
+    if (ui.playersLiveText) {
+      ui.playersLiveText.textContent = "Sync: active";
+      ui.playersLiveText.style.color = "";
+    }
     const paused = !!data?.risk?.bettingPaused;
     const reason = typeof data?.risk?.pauseReason === "string" ? data.risk.pauseReason : "";
     state.bettingPaused = paused;
@@ -1598,8 +2018,15 @@ async function syncRiskPauseState() {
         growthProfileSyncBusy = false;
       });
     }
-  } catch {
-    // Ignore transient sync errors.
+  } catch (err) {
+    state.syncFailureCount += 1;
+    if (ui.playersLiveText && state.syncFailureCount >= 2) {
+      ui.playersLiveText.textContent = "Sync delayed: reconnecting...";
+      ui.playersLiveText.style.color = "#ffd6a3";
+    }
+    if (state.syncFailureCount >= 4) {
+      ui.message.innerHTML = `<span class="bad">Live sync unstable. Reconnecting... (${err?.message || "network"})</span>`;
+    }
   } finally {
     roundSyncBusy = false;
   }
@@ -3739,8 +4166,9 @@ function updateUi(dt = 1 / 60) {
   ui.onlineCount.textContent = Math.round(state.counterDisplay.online).toLocaleString();
   ui.roundCount.textContent = Math.round(state.counterDisplay.inRound).toLocaleString();
   if (ui.roundCountShadow) ui.roundCountShadow.textContent = Math.round(state.counterDisplay.inRound).toLocaleString();
-  if (ui.playersLiveText) {
+  if (ui.playersLiveText && state.syncFailureCount === 0) {
     ui.playersLiveText.textContent = "Sync: active";
+    ui.playersLiveText.style.color = "";
   }
   ui.poolTotal.textContent = fmtMoney(state.counterDisplay.pool);
   ui.payoutTotal.textContent = fmtMoney(state.counterDisplay.payout);
@@ -4946,7 +5374,17 @@ if (ui.notificationsList) {
   ui.notificationsList.addEventListener("click", (ev) => {
     const item = ev.target instanceof HTMLElement ? ev.target.closest("[data-notification-id]") : null;
     if (!item) return;
+    const action = ev.target instanceof HTMLElement ? ev.target.closest("[data-notification-action]") : null;
+    if (action && action.dataset.notificationAction === "mark-read") {
+      markNotificationRead(action.getAttribute("data-notification-id"));
+      return;
+    }
     markNotificationRead(item.getAttribute("data-notification-id"));
+  });
+}
+if (ui.notificationsMarkAllBtn) {
+  ui.notificationsMarkAllBtn.addEventListener("click", () => {
+    markAllNotificationsRead();
   });
 }
 if (ui.openLoginBtn) {
@@ -5076,6 +5514,21 @@ if (ui.crashHistoryModal) {
     if (ev.target === ui.crashHistoryModal) closeCrashHistoryModal();
   });
 }
+if (ui.appUpdateLater) {
+  ui.appUpdateLater.addEventListener("click", () => {
+    setAppUpdateModalOpen(false);
+  });
+}
+if (ui.appUpdateNow) {
+  ui.appUpdateNow.addEventListener("click", () => {
+    installNativeAppUpdateNow().catch(() => {});
+  });
+}
+if (ui.appUpdateModal) {
+  ui.appUpdateModal.addEventListener("click", (ev) => {
+    if (ev.target === ui.appUpdateModal && !appUpdateInfo?.forceUpdate) setAppUpdateModalOpen(false);
+  });
+}
 if (ui.growthRedeemBtn) {
   ui.growthRedeemBtn.addEventListener("click", () => {
     redeemGrowthPoints();
@@ -5092,6 +5545,11 @@ if (ui.growthRedeemPoints) {
 if (ui.feedbackSendBtn) {
   ui.feedbackSendBtn.addEventListener("click", () => {
     handleFeedbackSubmit();
+  });
+}
+if (ui.installAppBtn) {
+  ui.installAppBtn.addEventListener("click", () => {
+    handleInstallAppClick();
   });
 }
 if (ui.feedbackRefreshBtn) {
@@ -5140,6 +5598,10 @@ window.addEventListener("resize", () => {
 });
 window.addEventListener("keydown", (ev) => {
   if (ev.key !== "Escape") return;
+  if (document.body.classList.contains("app-update-open")) {
+    if (!appUpdateInfo?.forceUpdate) setAppUpdateModalOpen(false);
+    return;
+  }
   if (document.body.classList.contains("crash-history-open")) {
     closeCrashHistoryModal();
     return;
@@ -5161,7 +5623,29 @@ window.addEventListener("keydown", (ev) => {
 window.addEventListener("beforeunload", () => {
   if (rafId) cancelAnimationFrame(rafId);
   if (riskSyncTimer) clearTimeout(riskSyncTimer);
+  if (appUpdateCheckTimer) clearInterval(appUpdateCheckTimer);
   stopAudioLoops();
+});
+window.addEventListener("beforeinstallprompt", (ev) => {
+  ev.preventDefault();
+  deferredInstallPrompt = ev;
+  refreshInstallButtonState();
+  updateInstallCta("Install is ready. Tap 'Install Android App'.", "#8df4ba");
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  refreshInstallButtonState();
+  updateInstallCta("App installed successfully.", "#8df4ba");
+});
+window.addEventListener("error", () => {
+  if (ui.message) {
+    ui.message.innerHTML = "<span class=\"bad\">Temporary issue detected. Reconnecting...</span>";
+  }
+});
+window.addEventListener("unhandledrejection", () => {
+  if (ui.message) {
+    ui.message.innerHTML = "<span class=\"bad\">Connection issue detected. Please retry.</span>";
+  }
 });
 
 if (ui.loginPasswordToggle) {
@@ -5265,6 +5749,14 @@ if (ui.logoutBtn) {
 
 setAuthMode("login");
 renderGrowthProfile();
+refreshInstallButtonState();
+refreshApkDownloadLink().catch(() => {});
+registerPwaServiceWorker().then((ok) => {
+  if (!ok) return;
+  if (!deferredInstallPrompt) {
+    updateInstallCta("Android install supported. Use browser menu to install app.", "#9ad9ff");
+  }
+});
 
 (async () => {
   try {

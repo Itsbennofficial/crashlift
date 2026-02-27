@@ -1,0 +1,24 @@
+{
+  "name": "CrashLift",
+  "short_name": "CrashLift",
+  "description": "CrashLift strategy flight experience",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#05070c",
+  "theme_color": "#061426",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/assets/icons/crashlift-logo-full.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/icons/crashlift-logo-full-trim.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

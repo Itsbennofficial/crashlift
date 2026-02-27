@@ -1,0 +1,10 @@
+{
+  "versionCode": 3,
+  "versionName": "1.2.0",
+  "apkUrl": "/downloads/crashlift-latest.apk",
+  "apkSizeBytes": 12517972,
+  "notes": "Security + notices improvements. Update required.",
+  "forceUpdate": true,
+  "minRequiredVersionCode": 3,
+  "releasedAt": 1772198221000
+}

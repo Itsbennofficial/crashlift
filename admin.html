@@ -447,6 +447,37 @@
         margin-top: 12px;
       }
 
+      .risk-helper {
+        margin-top: 10px;
+        border: 1px solid #2f486c;
+        border-radius: 12px;
+        background: linear-gradient(180deg, #12223a, #0f1b2f);
+        padding: 10px;
+        display: grid;
+        gap: 7px;
+      }
+
+      .risk-helper h3 {
+        margin: 0;
+        font-size: 0.86rem;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #a8c2e4;
+        font-family: "IBM Plex Mono", monospace;
+      }
+
+      .risk-helper p {
+        margin: 0;
+        font-size: 0.8rem;
+        color: #c8d8ef;
+        line-height: 1.35;
+      }
+
+      .risk-helper .hint {
+        color: #9eb6d7;
+        font-size: 0.76rem;
+      }
+
       .risk-row-single {
         grid-template-columns: 1fr;
       }
@@ -598,7 +629,7 @@
       }
 
       .feedback-list li {
-        grid-template-columns: auto auto minmax(0, 1fr) auto;
+        grid-template-columns: auto auto auto minmax(0, 1fr) auto;
         align-items: start;
       }
 
@@ -1237,6 +1268,14 @@
               <button id="risk-unpause" type="button">Unpause (24h loss override)</button>
             </div>
             <p id="risk-status" class="subline">Risk controls idle.</p>
+            <section class="risk-helper" aria-live="polite">
+              <h3>How To Use</h3>
+              <p><strong>Margin floor %</strong>: minimum profit cushion. Increase slowly when profit is too volatile.</p>
+              <p><strong>Liquidity floor (KES)</strong>: cash reserve the engine tries to protect. Set this to money you never want to risk dropping below.</p>
+              <p><strong>Daily max loss cap (KES)</strong>: your stop-loss per day. Lower value = stronger protection earlier.</p>
+              <p><strong>Pause betting</strong>: emergency stop for new bets only. Use during incidents or maintenance.</p>
+              <p class="hint">Practical tuning: change one value at a time, save, monitor for 24h, then adjust again.</p>
+            </section>
           </section>
 
           <section id="sec-stream" class="panel">
@@ -1250,6 +1289,6 @@
       </section>
     </main>
 
-    <script src="admin.js?v=20260227b"></script>
+    <script src="admin.js?v=20260227c"></script>
   </body>
 </html>

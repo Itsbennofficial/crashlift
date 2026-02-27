@@ -201,6 +201,19 @@ function nowText() {
   return new Date().toLocaleTimeString();
 }
 
+function normalizePhone(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (/^0[17]\d{8}$/.test(digits)) return `254${digits.slice(1)}`;
+  if (/^254[17]\d{8}$/.test(digits)) return digits;
+  return "";
+}
+
+function displayPhone(raw) {
+  const n = normalizePhone(raw);
+  if (!n) return String(raw || "").trim();
+  return `0${n.slice(3)}`;
+}
+
 function timeText(ts) {
   const t = Number(ts);
   if (!Number.isFinite(t) || t <= 0) return "-";
@@ -906,6 +919,35 @@ function updateNotificationFormMode() {
   }
 }
 
+function openBanDeskForUser(phone, userId = null) {
+  const normalized = normalizePhone(phone);
+  if (!normalized) return;
+  const params = new URLSearchParams();
+  params.set("phone", normalized);
+  if (Number.isInteger(Number(userId)) && Number(userId) > 0) {
+    params.set("userId", String(Number(userId)));
+  }
+  window.location.href = `/admin-users.html?${params.toString()}`;
+}
+
+function prepareSingleUserNotification(phone) {
+  const normalized = normalizePhone(phone);
+  if (!normalized) return false;
+  if (ui.adminNotifScope) ui.adminNotifScope.value = "user";
+  updateNotificationFormMode();
+  if (ui.adminNotifTargetPhone) ui.adminNotifTargetPhone.value = displayPhone(normalized);
+  if (ui.adminNotifTitle && !String(ui.adminNotifTitle.value || "").trim()) {
+    ui.adminNotifTitle.value = "Support Update";
+  }
+  if (ui.adminNotifMessage) ui.adminNotifMessage.focus();
+  const notificationsSection = document.getElementById("sec-notifications");
+  notificationsSection?.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (ui.adminNotifStatus) {
+    ui.adminNotifStatus.innerHTML = `<span class="good">Prepared message composer for ${displayPhone(normalized)}.</span>`;
+  }
+  return true;
+}
+
 function renderFeedbackInbox(payload) {
   if (!ui.feedbackList) return;
   const rows = Array.isArray(payload?.feedback) ? payload.feedback : [];
@@ -930,19 +972,39 @@ function renderFeedbackInbox(payload) {
       status.className = isResolved ? "good" : "";
       status.textContent = isResolved ? "reviewed" : "new";
 
+      const phonePill = document.createElement("span");
+      phonePill.className = "pill-id";
+      const phoneNormalized = normalizePhone(row.phone || "");
+      phonePill.textContent = phoneNormalized ? displayPhone(phoneNormalized) : "no-phone";
+
       const body = document.createElement("div");
       const msg = document.createElement("div");
       msg.className = "feedback-message";
       msg.textContent = String(row.message || "");
       const meta = document.createElement("div");
       meta.className = "feedback-meta";
-      const phone = row.phone ? ` | ${row.phone}` : "";
+      const phone = phoneNormalized ? ` | ${displayPhone(phoneNormalized)}` : "";
       const note = row.adminNote ? ` | note: ${row.adminNote}` : "";
       meta.textContent = `${String(row.category || "general")} | ${dateTimeText(row.createdAt)}${phone}${note}`;
       body.append(msg, meta);
 
       const actions = document.createElement("div");
       actions.className = "feedback-actions";
+      if (phoneNormalized) {
+        const openDeskBtn = document.createElement("button");
+        openDeskBtn.type = "button";
+        openDeskBtn.className = "btn";
+        openDeskBtn.dataset.feedbackOpenUserPhone = phoneNormalized;
+        openDeskBtn.dataset.feedbackOpenUserId = row.userId ? String(row.userId) : "";
+        openDeskBtn.textContent = "Open Ban Desk";
+
+        const messageBtn = document.createElement("button");
+        messageBtn.type = "button";
+        messageBtn.className = "btn";
+        messageBtn.dataset.feedbackMessageUserPhone = phoneNormalized;
+        messageBtn.textContent = "Message User";
+        actions.append(openDeskBtn, messageBtn);
+      }
       const toggleBtn = document.createElement("button");
       toggleBtn.type = "button";
       toggleBtn.className = "btn";
@@ -951,7 +1013,7 @@ function renderFeedbackInbox(payload) {
       toggleBtn.textContent = isResolved ? "Mark as New" : "Mark as Reviewed";
       actions.append(toggleBtn);
 
-      li.append(id, status, body, actions);
+      li.append(id, status, phonePill, body, actions);
       ui.feedbackList.appendChild(li);
     });
   }
@@ -1549,9 +1611,19 @@ if (ui.auditActionFilter) {
 if (ui.feedbackList) {
   ui.feedbackList.addEventListener("click", (ev) => {
     if (!adminAuthenticated) return;
-    const btn = ev.target instanceof HTMLElement ? ev.target.closest("button[data-feedback-id]") : null;
-    if (!btn) return;
-    updateFeedbackStatus(btn.dataset.feedbackId, btn.dataset.feedbackStatus);
+    const target = ev.target instanceof HTMLElement ? ev.target.closest("button") : null;
+    if (!target) return;
+    if (target.dataset.feedbackOpenUserPhone) {
+      openBanDeskForUser(target.dataset.feedbackOpenUserPhone, target.dataset.feedbackOpenUserId || null);
+      return;
+    }
+    if (target.dataset.feedbackMessageUserPhone) {
+      prepareSingleUserNotification(target.dataset.feedbackMessageUserPhone);
+      return;
+    }
+    if (target.dataset.feedbackId) {
+      updateFeedbackStatus(target.dataset.feedbackId, target.dataset.feedbackStatus);
+    }
   });
 }
 if (ui.riskSave) {

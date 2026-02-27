@@ -118,6 +118,7 @@ const mimeTypes = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "application/javascript; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -130,7 +131,7 @@ const mimeTypes = {
 
 function staticCacheControlFor(ext) {
   if (ext === ".html") return "no-store";
-  if (ext === ".css" || ext === ".js") return "public, max-age=300, must-revalidate";
+  if (ext === ".css" || ext === ".js" || ext === ".webmanifest") return "public, max-age=300, must-revalidate";
   if (ext === ".png" || ext === ".jpg" || ext === ".jpeg" || ext === ".svg" || ext === ".mp3" || ext === ".wav" || ext === ".ogg") {
     return "public, max-age=2592000, immutable";
   }
@@ -1697,9 +1698,12 @@ async function maybeSweepOwnerIncome(opts = {}) {
       const bankroll = round2(asNumber(house.bankroll));
       const ownerIncomeBalance = round2(asNumber(house.owner_income_balance));
       const availableFromBankroll = round2(Math.max(0, bankroll - HOUSE_BANKROLL_FLOOR));
+      const protectionPeak = Math.max(0, round2(asNumber(house.profit_protection_peak, totalProfit)));
+      const protectedFloor = round2(protectionPeak * PROFIT_PROTECTION_RATIO);
+      const maxSweepByProtection = round2(Math.max(0, totalProfit - protectedFloor));
 
       let sweepAmount = round2(totalProfit * OWNER_INCOME_SWEEP_RATE);
-      sweepAmount = round2(Math.min(sweepAmount, totalProfit, availableFromBankroll));
+      sweepAmount = round2(Math.min(sweepAmount, totalProfit, availableFromBankroll, maxSweepByProtection));
       if (sweepAmount < 0.01) {
         sweepAmount = 0;
       }
@@ -3495,6 +3499,27 @@ async function handleUserNotificationRead(req, res) {
     json(res, 200, { ok: true });
   } catch (err) {
     json(res, 400, { error: err.message || "Failed to mark read" });
+  }
+}
+
+async function handleUserNotificationsReadAll(req, res) {
+  const auth = await requireActiveUser(req, res);
+  if (!auth) return;
+  try {
+    const now = new Date();
+    await pool.query(
+      `INSERT INTO notification_reads (notification_id, user_id, read_at)
+       SELECT n.id, ?, ?
+       FROM notifications n
+       LEFT JOIN notification_reads r
+         ON r.notification_id = n.id AND r.user_id = ?
+       WHERE (n.scope = 'all' OR (n.scope = 'user' AND n.target_user_id = ?))
+         AND r.notification_id IS NULL`,
+      [auth.id, now, auth.id, auth.id]
+    );
+    json(res, 200, { ok: true });
+  } catch (err) {
+    json(res, 400, { error: err.message || "Failed to mark all as read" });
   }
 }
 
@@ -5948,6 +5973,11 @@ async function publicHandler(req, res) {
 
     if (req.method === "POST" && pathname === "/api/notifications/read") {
       await handleUserNotificationRead(req, res);
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/notifications/read-all") {
+      await handleUserNotificationsReadAll(req, res);
       return;
     }
 

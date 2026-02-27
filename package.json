@@ -6,14 +6,26 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "bash -lc 'if ss -ltn | grep -q \"*:8080\"; then echo \"CrashLift is already running on port 8080 (likely crashlift-app.service).\"; echo \"Use: systemctl --user status crashlift-app.service\"; exit 0; fi; node server.js'",
-    "start:force": "node server.js"
+    "start:force": "node server.js",
+    "mobile:prepare": "bash scripts/build-mobile-web.sh",
+    "mobile:android:add": "npm run mobile:prepare && npx cap add android",
+    "mobile:sync": "npm run mobile:prepare && npx cap sync android",
+    "mobile:open": "npx cap open android",
+    "mobile:build:apk": "bash scripts/build-android-artifacts.sh apk",
+    "mobile:build:aab": "bash scripts/build-android-artifacts.sh aab"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@capacitor/app": "^7.1.2",
     "bcryptjs": "^3.0.3",
     "jsonwebtoken": "^9.0.3",
     "mysql2": "^3.17.1"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.5.0",
+    "@capacitor/cli": "^7.5.0",
+    "@capacitor/core": "^7.5.0"
   }
 }

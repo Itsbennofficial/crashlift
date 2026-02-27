@@ -4,13 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CrashLift</title>
+    <meta name="theme-color" content="#061426" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Space+Grotesk:wght@400;500;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="styles.css?v=20260226d" />
+    <link rel="stylesheet" href="styles.css?v=20260227f" />
   </head>
   <body>
     <div id="bg-vanta" aria-hidden="true"></div>
@@ -71,7 +73,7 @@
         />
         <button id="login-btn" type="submit" class="btn primary">Login</button>
         <button id="auth-mode-toggle" type="button" class="btn ghost auth-mode-toggle">Create account</button>
-        <button id="continue-guest-btn" type="button" class="btn ghost">Continue as Guest</button>
+        <button id="continue-guest-btn" type="button" class="btn ghost">Continue in Demo</button>
         <p id="login-status" class="substatus">Enter phone number and password to start.</p>
       </form>
     </section>
@@ -121,6 +123,20 @@
         <div class="row crash-history-actions">
           <button id="crash-history-load-more-btn" class="btn ghost" type="button">Load older</button>
           <button id="crash-history-latest-btn" class="btn ghost" type="button">Jump to latest</button>
+        </div>
+      </div>
+    </section>
+    <section id="app-update-modal" class="app-update-modal" aria-live="polite" aria-hidden="true">
+      <div class="app-update-card glass">
+        <p class="label">App Update Available</p>
+        <h3 id="app-update-title">New version ready</h3>
+        <p id="app-update-version" class="substatus">Version: --</p>
+        <p id="app-update-size" class="substatus">Size: --</p>
+        <p id="app-update-notes" class="tiny">Important fixes and performance improvements are available.</p>
+        <p id="app-update-status" class="substatus">Install now to continue with the best experience.</p>
+        <div class="row app-update-actions">
+          <button id="app-update-later" class="btn ghost" type="button">Later</button>
+          <button id="app-update-now" class="btn accent" type="button">Install Update</button>
         </div>
       </div>
     </section>
@@ -197,17 +213,23 @@
       <aside id="notifications-panel" class="notifications-panel glass">
         <div class="accounts-head">
           <p class="label">Notifications</p>
-          <button id="notifications-refresh-btn" class="btn ghost logout-btn notif-refresh-btn" type="button">
-            <span class="quick-icon quick-icon-refresh" aria-hidden="true"></span>
-            <span id="notifications-refresh-label">Refresh</span>
-          </button>
+          <div class="row notifications-actions">
+            <button id="notifications-mark-all-btn" class="btn ghost logout-btn notif-mark-all-btn" type="button">
+              Mark All Read
+            </button>
+            <button id="notifications-refresh-btn" class="btn ghost logout-btn notif-refresh-btn" type="button">
+              <span class="quick-icon quick-icon-refresh" aria-hidden="true"></span>
+              <span id="notifications-refresh-label">Refresh</span>
+            </button>
+          </div>
         </div>
+        <p id="notifications-status" class="substatus">Tap a message to mark it as read.</p>
         <div id="notifications-list" class="account-activity"></div>
       </aside>
       <button id="notifications-overlay" class="accounts-overlay" type="button" aria-label="Close notifications panel"></button>
       <header class="top-bar glass">
         <div>
-          <p class="eyebrow">Multiplier Flight</p>
+          <p class="eyebrow">Strategy Flight Console</p>
           <h1 class="brand-title">
             <span class="brand-badge" aria-hidden="true">
               <img class="brand-badge-icon" src="assets/icons/crashlift-logo.png" alt="" />
@@ -275,9 +297,9 @@
               <div id="multiplier" class="multiplier">1.00x</div>
               <p id="message" class="message">Place bets before round starts.</p>
               <section id="strategy-strip" class="strategy-strip" aria-live="polite">
-                <p class="strategy-kicker">Strategy Lens</p>
-                <p class="strategy-line">Round cap: <strong id="strategy-target">--</strong></p>
-                <p id="strategy-adjustment" class="strategy-adjustment">Crash can still happen below cap due to live risk controls.</p>
+                <p class="strategy-kicker">Decision Lens</p>
+                <p class="strategy-line">Cap reference: <strong id="strategy-target">--</strong></p>
+                <p id="strategy-adjustment" class="strategy-adjustment">Cap can tighten during live risk control. Plan exits early.</p>
               </section>
               <div class="viewer-pill">
                 <span class="avatars" aria-hidden="true">
@@ -294,7 +316,7 @@
 
             <section id="bets-row" class="bets-row">
               <section class="glass card bet-card" data-slot="0">
-            <p class="label">Bet A</p>
+            <p class="label">Entry A</p>
             <div class="row">
               <input id="bet-amount-0" type="number" min="1" max="20000" step="1" value="20" />
               <button class="btn ghost" data-set="10" data-slot="0">10</button>
@@ -312,13 +334,13 @@
               <input id="auto-at-0" type="number" min="1.01" step="0.01" value="2.00" />
             </div>
             <div class="row actions">
-              <button id="bet-btn-0" class="btn primary">Place Bet A</button>
+              <button id="bet-btn-0" class="btn primary">Queue Entry A</button>
             </div>
             <p id="bet-status-0" class="substatus">Idle</p>
             </section>
 
             <section class="glass card bet-card" data-slot="1">
-            <p class="label">Bet B</p>
+            <p class="label">Entry B</p>
             <div class="row">
               <input id="bet-amount-1" type="number" min="1" max="20000" step="1" value="20" />
               <button class="btn ghost" data-set="10" data-slot="1">10</button>
@@ -336,7 +358,7 @@
               <input id="auto-at-1" type="number" min="1.01" step="0.01" value="2.00" />
             </div>
             <div class="row actions">
-              <button id="bet-btn-1" class="btn primary">Place Bet B</button>
+              <button id="bet-btn-1" class="btn primary">Queue Entry B</button>
             </div>
             <p id="bet-status-1" class="substatus">Idle</p>
             </section>
@@ -396,6 +418,12 @@
               </section>
               <section class="info-card glass">
                 <p class="label">Support &amp; Feedback</p>
+                <div class="install-app-cta">
+                  <p class="tiny install-app-copy">Install the Android app for faster performance and a smoother full experience.</p>
+                  <button id="install-app-btn" class="btn accent" type="button">Install Android App</button>
+                  <a id="download-apk-link" class="btn ghost download-apk-link" href="/downloads/crashlift-latest.apk" download hidden>Download APK (Manual Install)</a>
+                  <p id="install-app-status" class="substatus">App install is available on supported Android browsers.</p>
+                </div>
                 <div class="row feedback-row">
                   <select id="feedback-type">
                     <option value="general">General</option>
@@ -453,6 +481,6 @@
       <button id="mobile-balance-overlay" class="mobile-balance-overlay" type="button" aria-label="Close balance panel"></button>
     </div>
 
-    <script src="script.js?v=20260227b"></script>
+    <script src="script.js?v=20260227f"></script>
   </body>
 </html>

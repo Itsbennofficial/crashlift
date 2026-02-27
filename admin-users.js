@@ -27,6 +27,11 @@ const ui = {
   actionTempBtn: document.getElementById("action-temp-btn"),
   actionPermBtn: document.getElementById("action-perm-btn"),
   actionLiftBtn: document.getElementById("action-lift-btn"),
+  messageTargetPhone: document.getElementById("message-target-phone"),
+  messageTitle: document.getElementById("message-title"),
+  messageBody: document.getElementById("message-body"),
+  messageSendBtn: document.getElementById("message-send-btn"),
+  messageStatus: document.getElementById("message-status"),
 
   activityLimit: document.getElementById("activity-limit"),
   activityRefreshBtn: document.getElementById("activity-refresh-btn"),
@@ -39,6 +44,8 @@ let usersRows = [];
 let selectedUserId = null;
 let selectedActivity = null;
 let usersPollTimer = null;
+let routeTargetUserId = null;
+let routeTargetPhone = "";
 
 function fmtWhole(v) {
   const n = Number(v);
@@ -66,6 +73,19 @@ function fmtDate(ms) {
 
 function nowText() {
   return new Date().toLocaleTimeString("en-KE", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function normalizePhone(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (/^0[17]\d{8}$/.test(digits)) return `254${digits.slice(1)}`;
+  if (/^254[17]\d{8}$/.test(digits)) return digits;
+  return "";
+}
+
+function displayPhone(raw) {
+  const n = normalizePhone(raw);
+  if (!n) return String(raw || "").trim();
+  return `0${n.slice(3)}`;
 }
 
 function normalizeState(raw) {
@@ -110,6 +130,12 @@ function setModerationStatus(text, tone = "") {
   if (!ui.moderationStatus) return;
   ui.moderationStatus.textContent = text;
   ui.moderationStatus.className = `status-line${tone ? ` ${tone}` : ""}`;
+}
+
+function setMessageStatus(text, tone = "") {
+  if (!ui.messageStatus) return;
+  ui.messageStatus.textContent = text;
+  ui.messageStatus.className = `status-line${tone ? ` ${tone}` : ""}`;
 }
 
 async function adminFetch(url, options = {}) {
@@ -207,6 +233,8 @@ function renderSelectedOverview(payload) {
       ui.selectedUserState.className = "state-pill state-active";
     }
     if (ui.selectedUserStats) ui.selectedUserStats.innerHTML = "";
+    if (ui.messageTargetPhone) ui.messageTargetPhone.value = "";
+    if (ui.messageSendBtn) ui.messageSendBtn.disabled = true;
     return;
   }
   const state = normalizeState(user.accountState);
@@ -232,6 +260,8 @@ function renderSelectedOverview(payload) {
       <article class="stat"><p class="label">Account Note</p><p class="value">${user.accountStateNote ? user.accountStateNote : "-"}</p></article>
     `;
   }
+  if (ui.messageTargetPhone) ui.messageTargetPhone.value = displayPhone(user.phone || "");
+  if (ui.messageSendBtn) ui.messageSendBtn.disabled = !normalizePhone(user.phone || "");
 }
 
 function renderActivityTable(payload) {
@@ -273,13 +303,41 @@ async function loadUsers() {
     if (ui.usersSync) ui.usersSync.textContent = `Updated ${nowText()} · Online ${fmtWhole(onlineNow)} / ${fmtWhole(totalUsers)}`;
 
     const selectedExists = usersRows.some((row) => Number(row.id) === Number(selectedUserId));
-    if (!selectedExists) selectedUserId = usersRows.length ? Number(usersRows[0].id) : null;
+    if (!selectedExists) {
+      if (!applyRouteSelection()) {
+        selectedUserId = usersRows.length ? Number(usersRows[0].id) : null;
+      }
+      renderUsersTable();
+    }
     if (selectedUserId) await loadUserActivity({ silent: true });
     setOpsHealth("Synced", "active");
   } catch (err) {
     if (ui.usersSync) ui.usersSync.textContent = `Users error: ${err.message}`;
     setOpsHealth("Sync error", "perm_ban");
   }
+}
+
+function applyRouteSelection() {
+  if (!usersRows.length) return false;
+  if (Number.isInteger(routeTargetUserId) && routeTargetUserId > 0) {
+    const matchById = usersRows.find((row) => Number(row.id) === Number(routeTargetUserId));
+    if (matchById) {
+      selectedUserId = Number(matchById.id);
+      routeTargetUserId = null;
+      return true;
+    }
+  }
+  if (routeTargetPhone) {
+    const target = normalizePhone(routeTargetPhone);
+    const matchByPhone = usersRows.find((row) => normalizePhone(row.phone) === target);
+    if (matchByPhone) {
+      selectedUserId = Number(matchByPhone.id);
+      if (ui.usersSearch) ui.usersSearch.value = displayPhone(matchByPhone.phone || routeTargetPhone);
+      routeTargetPhone = "";
+      return true;
+    }
+  }
+  return false;
 }
 
 async function loadUserActivity(opts = {}) {
@@ -331,6 +389,45 @@ async function submitAccountAction(action) {
     await loadUserActivity({ silent: true });
   } catch (err) {
     setModerationStatus(`Failed: ${err.message}`, "bad");
+  }
+}
+
+async function sendUserMessage() {
+  if (!adminAuthenticated || !selectedUserId) {
+    setMessageStatus("Select a user first.", "bad");
+    return;
+  }
+  const targetPhone = normalizePhone(ui.messageTargetPhone?.value || selectedActivity?.user?.phone || "");
+  const title = String(ui.messageTitle?.value || "").trim().slice(0, 120);
+  const message = String(ui.messageBody?.value || "").trim().slice(0, 2000);
+
+  if (!targetPhone) {
+    setMessageStatus("Selected user has no valid phone.", "bad");
+    return;
+  }
+  if (!title || !message) {
+    setMessageStatus("Title and message are required.", "bad");
+    return;
+  }
+
+  if (ui.messageSendBtn) ui.messageSendBtn.disabled = true;
+  setMessageStatus("Sending message...", "warn");
+  try {
+    await adminFetch("/api/admin/notifications/send", {
+      method: "POST",
+      body: {
+        scope: "user",
+        targetPhone,
+        title,
+        message,
+      },
+    });
+    if (ui.messageBody) ui.messageBody.value = "";
+    setMessageStatus(`Message sent to ${displayPhone(targetPhone)}.`, "good");
+  } catch (err) {
+    setMessageStatus(`Send failed: ${err.message}`, "bad");
+  } finally {
+    if (ui.messageSendBtn) ui.messageSendBtn.disabled = !targetPhone;
   }
 }
 
@@ -427,11 +524,33 @@ function bindEvents() {
   if (ui.actionTempBtn) ui.actionTempBtn.addEventListener("click", () => submitAccountAction("temp_ban"));
   if (ui.actionPermBtn) ui.actionPermBtn.addEventListener("click", () => submitAccountAction("perm_ban"));
   if (ui.actionLiftBtn) ui.actionLiftBtn.addEventListener("click", () => submitAccountAction("lift"));
+  if (ui.messageSendBtn) ui.messageSendBtn.addEventListener("click", sendUserMessage);
+  if (ui.messageBody) {
+    ui.messageBody.addEventListener("keydown", (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
+        ev.preventDefault();
+        sendUserMessage();
+      }
+    });
+  }
 }
 
 async function bootstrap() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const targetUserIdRaw = Number(params.get("userId"));
+    const targetPhoneRaw = String(params.get("phone") || "").trim();
+    if (Number.isInteger(targetUserIdRaw) && targetUserIdRaw > 0) routeTargetUserId = targetUserIdRaw;
+    if (targetPhoneRaw) routeTargetPhone = targetPhoneRaw;
+  } catch {
+    routeTargetUserId = null;
+    routeTargetPhone = "";
+  }
+
   setAuthPrompt(true, "Checking admin session...", "warn");
   setOpsHealth("Checking session", "review");
+  setMessageStatus("Select a user to send a message.", "");
+  if (ui.messageSendBtn) ui.messageSendBtn.disabled = true;
   bindEvents();
   try {
     const status = await fetch("/api/admin/auth/status", { credentials: "same-origin" });
