@@ -29,7 +29,7 @@ const APP_UPDATE_CHECK_MS = 120000;
 const VISUAL_CURVE_WINDOW_SEC = 18;
 const VISUAL_CURVE_Y_MAX_MULT = 10;
 const VISUAL_CURVE_X_TICKS = 6;
-const VISUAL_CURVE_Y_SCALE = [1, 1.5, 2, 3, 5, 8, 10];
+const VISUAL_CURVE_Y_SCALE = [1, 1.5, 2, 3, 5, 8, 10, 15, 20, 30, 50, 80, 100, 150, 200];
 
 const isNativeAppRuntime = (() => {
   try {
@@ -4584,6 +4584,33 @@ function buildSmoothCurvePath(points) {
   return path;
 }
 
+function resolveVisualYAxisCap(multiplier) {
+  const m = Math.max(1, Number(multiplier) || 1);
+  const target = Math.max(VISUAL_CURVE_Y_MAX_MULT, m * 1.25);
+  const cap = VISUAL_CURVE_Y_SCALE.find((v) => v >= target) || VISUAL_CURVE_Y_SCALE[VISUAL_CURVE_Y_SCALE.length - 1];
+  return Math.max(VISUAL_CURVE_Y_MAX_MULT, cap);
+}
+
+function resolveVisualYTicks(yCap) {
+  const cap = Math.max(2, Number(yCap) || VISUAL_CURVE_Y_MAX_MULT);
+  const ticks = VISUAL_CURVE_Y_SCALE.filter((v) => v <= cap);
+  if (!ticks.length || ticks[ticks.length - 1] !== cap) ticks.push(cap);
+  const keep = [];
+  const maxLabels = 7;
+  for (let i = 0; i < ticks.length; i += 1) {
+    if (i === 0 || i === ticks.length - 1) {
+      keep.push(ticks[i]);
+      continue;
+    }
+    const ratio = i / (ticks.length - 1);
+    if (Math.round(ratio * (maxLabels - 1)) === keep.length - 1) continue;
+    if (keep.length < maxLabels - 1) keep.push(ticks[i]);
+  }
+  const uniq = Array.from(new Set(keep)).sort((a, b) => a - b);
+  if (!uniq.includes(cap)) uniq.push(cap);
+  return uniq.sort((a, b) => a - b);
+}
+
 function drawStrategyGraphPanel(w, h) {
   const padL = 44;
   const padR = 16;
@@ -4612,7 +4639,7 @@ function drawStrategyGraphPanel(w, h) {
 
   const elapsed = Math.max(0, Number(state.elapsed) || 0);
   const windowSec = Math.max(8, Number(VISUAL_CURVE_WINDOW_SEC) || 18);
-  const yCap = Math.max(2, Number(VISUAL_CURVE_Y_MAX_MULT) || 10);
+  const yCap = resolveVisualYAxisCap(state.multiplier);
   const xTickCount = Math.max(4, Number(VISUAL_CURVE_X_TICKS) || 6);
   const runPoints = Array.isArray(state.points) ? state.points : [];
   const startSec = Math.max(0, elapsed - windowSec);
@@ -4637,12 +4664,10 @@ function drawStrategyGraphPanel(w, h) {
     ctx.stroke();
   }
 
-  const yTicks = VISUAL_CURVE_Y_SCALE
-    .filter((v) => Number.isFinite(v) && v >= 1 && v <= yCap)
-    .sort((a, b) => a - b);
+  const yTicks = resolveVisualYTicks(yCap);
   const mapY = (mult) => {
     const yNorm = clamp(Math.log(Math.max(1, mult)) / Math.log(yCap), 0, 1);
-    return plotY1 - yNorm * plotH;
+    return plotY1 - yNorm * plotH * 0.92;
   };
 
   yTicks.forEach((tick) => {
@@ -4684,8 +4709,12 @@ function drawStrategyGraphPanel(w, h) {
 
   const smoothCurve = buildSmoothCurvePath(points);
   const last = points[points.length - 1];
-  const area = new Path2D(smoothCurve);
-  area.lineTo(last.x, plotY1);
+  const fillCeilingY = plotY0 + plotH * 0.24;
+  const areaPoints = points.map((p) => ({ x: p.x, y: Math.max(p.y, fillCeilingY) }));
+  const smoothAreaCurve = buildSmoothCurvePath(areaPoints);
+  const areaLast = areaPoints[areaPoints.length - 1] || { x: plotX0, y: plotY1 };
+  const area = new Path2D(smoothAreaCurve);
+  area.lineTo(areaLast.x, plotY1);
   area.lineTo(plotX0, plotY1);
   area.closePath();
 

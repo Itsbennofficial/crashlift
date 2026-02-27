@@ -1,9 +1,9 @@
-const CACHE_VERSION = "crashlift-v8";
+const CACHE_VERSION = "crashlift-v9";
 const CORE_ASSETS = [
   "/",
   "/index.html",
-  "/styles.css?v=20260227k",
-  "/script.js?v=20260227k",
+  "/styles.css?v=20260227l",
+  "/script.js?v=20260227l",
   "/manifest.webmanifest",
   "/assets/icons/crashlift-logo.png",
   "/assets/icons/crashlift-logo-full.png",
