@@ -14,8 +14,8 @@ const CASHOUT_ENABLED = true;
 const MIN_ONLINE_PLAYERS = 180;
 const MAX_ONLINE_PLAYERS = 461;
 const PULSE_ONLINE_MIN = 8;
-const PULSE_ONLINE_SOFT_MAX = 25;
-const PULSE_ONLINE_REAL_OVERRIDE = 26;
+const PULSE_ONLINE_SOFT_MAX = 38;
+const PULSE_ONLINE_REAL_OVERRIDE = 39;
 const ROUND_SYNC_RUNNING_MS = 320;
 const ROUND_SYNC_WAITING_MS = 900;
 const ROUND_SYNC_RUNNING_LOW_POWER_MS = 520;
@@ -23,7 +23,7 @@ const ROUND_SYNC_WAITING_LOW_POWER_MS = 1400;
 const GROWTH_PROFILE_SYNC_MS = 20000;
 const UI_UPDATE_INTERVAL_MS = 90;
 const MAX_CRASH_HISTORY_ITEMS = 200;
-const CRASH_HISTORY_PREVIEW_COUNT = 8;
+const CRASH_HISTORY_PREVIEW_COUNT = 35;
 const CRASH_HISTORY_MODAL_PAGE_SIZE = 40;
 const APP_UPDATE_CHECK_MS = 120000;
 
@@ -305,8 +305,12 @@ const ui = {
   installAppStatus: document.getElementById("install-app-status"),
   feedbackStatus: document.getElementById("feedback-status"),
   feedbackRefreshBtn: document.getElementById("feedback-refresh-btn"),
+  feedbackClearBtn: document.getElementById("feedback-clear-btn"),
   feedbackRequests: document.getElementById("feedback-requests"),
   crashList: document.getElementById("crash-list"),
+  appBootSplash: document.getElementById("app-boot-splash"),
+  appBootStatus: document.getElementById("app-boot-status"),
+  offlineBanner: document.getElementById("offline-banner"),
   mobileBalanceToggle: document.getElementById("mobile-balance-toggle"),
   mobileWithdrawToggle: document.getElementById("mobile-withdraw-toggle"),
   mobileBalanceOverlay: document.getElementById("mobile-balance-overlay"),
@@ -368,6 +372,8 @@ let deferredInstallPrompt = null;
 let serviceWorkerReady = false;
 let appUpdateCheckTimer = null;
 let appUpdateInfo = null;
+let appUpdateDownloading = false;
+let appUpdateDownloadedBlobUrl = "";
 let nativeAppLifecycleBound = false;
 let browserVisibilityLifecycleBound = false;
 let lastPulseFeedSignature = "";
@@ -973,6 +979,7 @@ function refreshModeUi() {
   if (ui.feedbackContact) ui.feedbackContact.disabled = false;
   if (ui.feedbackMessage) ui.feedbackMessage.disabled = false;
   if (ui.feedbackRefreshBtn) ui.feedbackRefreshBtn.disabled = !isAuthenticated();
+  if (ui.feedbackClearBtn) ui.feedbackClearBtn.disabled = !isAuthenticated();
 
   if (restricted) {
     if (ui.growthClaimBtn) ui.growthClaimBtn.disabled = true;
@@ -1159,6 +1166,30 @@ function setAppUpdateModalOpen(open) {
   }
 }
 
+function setBootStatus(text) {
+  if (!ui.appBootStatus) return;
+  ui.appBootStatus.textContent = String(text || "Loading...");
+}
+
+function setBootSplashVisible(show) {
+  const open = !!show;
+  document.body.classList.toggle("boot-open", open);
+  if (ui.appBootSplash) {
+    ui.appBootSplash.hidden = !open;
+  }
+}
+
+function updateConnectivityState() {
+  const offline = navigator.onLine === false;
+  document.body.classList.toggle("is-offline", offline);
+  if (ui.offlineBanner) {
+    ui.offlineBanner.hidden = !offline;
+  }
+  if (isNativeAppRuntime && ui.appBootStatus && ui.appBootSplash && !ui.appBootSplash.hidden && offline) {
+    setBootStatus("You are offline. Connect to the internet...");
+  }
+}
+
 function compareVersionName(current, next) {
   const a = String(current || "").split(".").map((v) => Number(v) || 0);
   const b = String(next || "").split(".").map((v) => Number(v) || 0);
@@ -1269,22 +1300,73 @@ function scheduleNativeAppUpdateChecks() {
 }
 
 async function installNativeAppUpdateNow() {
-  if (!appUpdateInfo?.apkUrl) return;
+  if (!appUpdateInfo?.apkUrl || appUpdateDownloading) return;
+  appUpdateDownloading = true;
   const href = new URL(appUpdateInfo.apkUrl, window.location.origin).toString();
+  if (ui.appUpdateNow) ui.appUpdateNow.disabled = true;
   if (ui.appUpdateStatus) {
     ui.appUpdateStatus.textContent = "Starting update download...";
     ui.appUpdateStatus.style.color = "#8df4ba";
   }
   try {
-    const browserPlugin = window.Capacitor?.Plugins?.Browser;
-    if (browserPlugin && typeof browserPlugin.open === "function") {
-      await browserPlugin.open({ url: href });
+    const res = await fetch(href, { cache: "no-store" });
+    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    const total = Math.max(0, Number(res.headers.get("content-length")) || Number(appUpdateInfo.apkSizeBytes) || 0);
+    if (!res.body || typeof res.body.getReader !== "function") {
+      const blob = await res.blob();
+      if (appUpdateDownloadedBlobUrl) URL.revokeObjectURL(appUpdateDownloadedBlobUrl);
+      appUpdateDownloadedBlobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = appUpdateDownloadedBlobUrl;
+      a.download = "crashlift-update.apk";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      if (ui.appUpdateStatus) {
+        ui.appUpdateStatus.textContent = "Download complete. Open the APK from your Downloads folder to install.";
+      }
       return;
     }
-  } catch {
-    // Fall back below.
+    const reader = res.body.getReader();
+    const chunks = [];
+    let received = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(value);
+        received += value.length;
+        if (ui.appUpdateStatus) {
+          const percent = total > 0 ? Math.min(100, Math.round((received / total) * 100)) : null;
+          ui.appUpdateStatus.textContent = percent === null
+            ? `Downloading update... ${fmtBytes(received)}`
+            : `Downloading update... ${percent}% (${fmtBytes(received)} / ${fmtBytes(total)})`;
+        }
+      }
+    }
+    const blob = new Blob(chunks, { type: "application/vnd.android.package-archive" });
+    if (appUpdateDownloadedBlobUrl) URL.revokeObjectURL(appUpdateDownloadedBlobUrl);
+    appUpdateDownloadedBlobUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = appUpdateDownloadedBlobUrl;
+    a.download = "crashlift-update.apk";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    if (ui.appUpdateStatus) {
+      ui.appUpdateStatus.textContent = "Download complete. Open the APK from your Downloads folder to install.";
+      ui.appUpdateStatus.style.color = "#8df4ba";
+    }
+  } catch (err) {
+    if (ui.appUpdateStatus) {
+      ui.appUpdateStatus.textContent = `${err?.message || "Download failed"}. Opening direct download link...`;
+      ui.appUpdateStatus.style.color = "#ffcc8a";
+    }
+    window.location.assign(href);
+  } finally {
+    appUpdateDownloading = false;
+    if (ui.appUpdateNow) ui.appUpdateNow.disabled = false;
   }
-  window.location.assign(href);
 }
 
 function getSavedLogin() {
@@ -2110,7 +2192,12 @@ function randomPulseId() {
 
 function maxInRoundForOnline(onlinePlayers) {
   const online = Math.max(0, Math.floor(Number(onlinePlayers) || 0));
-  return Math.max(0, Math.ceil(online * 0.75) - 1);
+  return Math.max(0, Math.floor(online * 0.75));
+}
+
+function minInRoundForOnline(onlinePlayers) {
+  const online = Math.max(0, Math.floor(Number(onlinePlayers) || 0));
+  return Math.max(0, Math.ceil(online * 0.45));
 }
 
 function deterministicPulseId(roundId, idx) {
@@ -2260,15 +2347,10 @@ function computeSharedPulse(round, serverTimeMs) {
   const totalWagered = Math.max(0, Number(round?.totalWagered) || 0);
   const settledPayout = Math.max(0, Number(round?.settledPayout) || 0);
   const realOnline = Math.max(0, Math.floor(Number(round?.realOnlineUsers) || 0));
-  let online = 0;
-  if (realOnline >= PULSE_ONLINE_REAL_OVERRIDE) {
-    online = realOnline;
-  } else {
-    const baseOnline = 16 + ((roundId * 17) % 8);
-    const wobble = Math.round(Math.sin(serverMs / 4500 + roundId * 0.23) * 2);
-    online = clamp(baseOnline + wobble, PULSE_ONLINE_MIN, PULSE_ONLINE_SOFT_MAX);
-    online = Math.max(realOnline, online);
-  }
+  const baseOnline = 16 + ((roundId * 17) % 8);
+  const wobble = Math.round(Math.sin(serverMs / 4500 + roundId * 0.23) * 2);
+  const syntheticOnline = clamp(baseOnline + wobble, PULSE_ONLINE_MIN, PULSE_ONLINE_SOFT_MAX);
+  const online = clamp(Math.max(realOnline, syntheticOnline), PULSE_ONLINE_MIN, PULSE_ONLINE_SOFT_MAX);
   const fakeOnline = realOnline >= PULSE_ONLINE_REAL_OVERRIDE ? 0 : Math.max(0, online - realOnline);
 
   const lock = getPulseRoundLock(roundId);
@@ -2291,7 +2373,10 @@ function computeSharedPulse(round, serverTimeMs) {
   const entrantsRaw = Math.max(sim.entrants + realEntrants, sim.inRound + realInRound + sim.cashed + realCashed);
   const entrants = Math.max(0, Math.min(online, entrantsRaw));
   const cashedOut = Math.max(0, Math.min(entrants, sim.cashed + realCashed));
-  const inRound = Math.min(maxInRoundForOnline(online), Math.max(0, sim.inRound + realInRound));
+  const inRoundUnclamped = Math.max(0, sim.inRound + realInRound);
+  const inRoundMin = minInRoundForOnline(online);
+  const inRoundMax = maxInRoundForOnline(online);
+  const inRound = clamp(inRoundUnclamped, inRoundMin, inRoundMax);
   const settledLoss = Math.max(0, entrants - cashedOut - inRound);
   const denominator = cashedOut + settledLoss + inRound;
   const cashRatio = status === "waiting" || denominator <= 0 ? 0 : (cashedOut / denominator) * 100;
@@ -3558,6 +3643,7 @@ function renderMySupportRequests() {
   if (!ui.feedbackRequests) return;
   ui.feedbackRequests.innerHTML = "";
   const rows = Array.isArray(state.supportRequests) ? state.supportRequests : [];
+  if (ui.feedbackClearBtn) ui.feedbackClearBtn.disabled = !isAuthenticated() || rows.length === 0;
 
   if (!isAuthenticated()) {
     const empty = document.createElement("p");
@@ -3628,6 +3714,30 @@ async function fetchMySupportRequests(opts = {}) {
       ui.feedbackStatus.textContent = err?.message || "Support sync failed.";
     }
     return null;
+  }
+}
+
+async function clearMySupportRequests() {
+  if (!isAuthenticated()) {
+    if (ui.feedbackStatus) ui.feedbackStatus.textContent = "Login required to clear support history.";
+    return;
+  }
+  if (ui.feedbackClearBtn) ui.feedbackClearBtn.disabled = true;
+  if (ui.feedbackStatus) ui.feedbackStatus.textContent = "Deleting support history...";
+  try {
+    const result = await apiJson("/api/feedback/mine/clear", { method: "POST" });
+    state.supportRequests = [];
+    renderMySupportRequests();
+    if (ui.feedbackStatus) {
+      const removed = Math.max(0, Number(result?.removed) || 0);
+      ui.feedbackStatus.textContent = removed
+        ? `Deleted ${fmtWhole(removed)} support request(s).`
+        : "Support history already empty.";
+    }
+  } catch (err) {
+    if (ui.feedbackStatus) ui.feedbackStatus.textContent = err?.message || "Could not clear support history.";
+  } finally {
+    if (ui.feedbackClearBtn) ui.feedbackClearBtn.disabled = false;
   }
 }
 
@@ -5557,6 +5667,11 @@ if (ui.feedbackRefreshBtn) {
     fetchMySupportRequests({ silent: false });
   });
 }
+if (ui.feedbackClearBtn) {
+  ui.feedbackClearBtn.addEventListener("click", () => {
+    clearMySupportRequests();
+  });
+}
 if (ui.feedbackMessage) {
   ui.feedbackMessage.addEventListener("keydown", (ev) => {
     if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
@@ -5625,6 +5740,10 @@ window.addEventListener("beforeunload", () => {
   if (riskSyncTimer) clearTimeout(riskSyncTimer);
   if (appUpdateCheckTimer) clearInterval(appUpdateCheckTimer);
   stopAudioLoops();
+  if (appUpdateDownloadedBlobUrl) {
+    URL.revokeObjectURL(appUpdateDownloadedBlobUrl);
+    appUpdateDownloadedBlobUrl = "";
+  }
 });
 window.addEventListener("beforeinstallprompt", (ev) => {
   ev.preventDefault();
@@ -5646,6 +5765,12 @@ window.addEventListener("unhandledrejection", () => {
   if (ui.message) {
     ui.message.innerHTML = "<span class=\"bad\">Connection issue detected. Please retry.</span>";
   }
+});
+window.addEventListener("online", () => {
+  updateConnectivityState();
+});
+window.addEventListener("offline", () => {
+  updateConnectivityState();
 });
 
 if (ui.loginPasswordToggle) {
@@ -5750,6 +5875,9 @@ if (ui.logoutBtn) {
 setAuthMode("login");
 renderGrowthProfile();
 refreshInstallButtonState();
+setBootSplashVisible(true);
+setBootStatus("Loading secure session...");
+updateConnectivityState();
 refreshApkDownloadLink().catch(() => {});
 registerPwaServiceWorker().then((ok) => {
   if (!ok) return;
@@ -5759,7 +5887,9 @@ registerPwaServiceWorker().then((ok) => {
 });
 
 (async () => {
+  const bootStart = Date.now();
   try {
+    setBootStatus("Checking account session...");
     const me = await apiJson("/api/auth/me");
     if (me.authenticated && me.user) {
       await applyAuthMeSession(me, {
@@ -5770,13 +5900,21 @@ registerPwaServiceWorker().then((ok) => {
     }
   } catch {
     // Fallback to guest mode below.
+  } finally {
+    if (!gameStarted) {
+      state.currentUser = "Guest";
+      state.growth = null;
+      setAuthState(false);
+      setLoginStatus("Guest mode active. Login for Real wallet access.");
+      document.body.classList.remove("login-open");
+      startGameIfNeeded();
+      setGameMode("demo", { silent: true });
+    }
+    const minBootMs = 650;
+    const remaining = Math.max(0, minBootMs - (Date.now() - bootStart));
+    setTimeout(() => {
+      setBootSplashVisible(false);
+      updateConnectivityState();
+    }, remaining);
   }
-
-  state.currentUser = "Guest";
-  state.growth = null;
-  setAuthState(false);
-  setLoginStatus("Guest mode active. Login for Real wallet access.");
-  document.body.classList.remove("login-open");
-  startGameIfNeeded();
-  setGameMode("demo", { silent: true });
 })();

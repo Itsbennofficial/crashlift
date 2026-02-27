@@ -12,9 +12,20 @@
       href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Space+Grotesk:wght@400;500;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="styles.css?v=20260227f" />
+    <link rel="stylesheet" href="styles.css?v=20260227g" />
   </head>
   <body>
+    <div id="app-boot-splash" class="app-boot-splash" aria-live="polite">
+      <div class="app-boot-card glass">
+        <img class="app-boot-logo" src="assets/icons/crashlift-logo.png" alt="CrashLift" />
+        <p class="label">CrashLift</p>
+        <p id="app-boot-status" class="substatus">Loading secure session...</p>
+        <div class="app-boot-loader" aria-hidden="true"><span></span></div>
+      </div>
+    </div>
+    <div id="offline-banner" class="offline-banner" role="status" aria-live="polite" hidden>
+      You are offline. Reconnect to continue live rounds.
+    </div>
     <div id="bg-vanta" aria-hidden="true"></div>
     <div id="bg-particles" aria-hidden="true"></div>
     <div class="bg-noise" aria-hidden="true"></div>
@@ -309,9 +320,14 @@
                 </span>
                 <strong id="round-count">0</strong>
               </div>
-              <div class="history-row">
-                <span id="history-text">Recent: none</span>
+            </section>
+
+            <section class="crash-strip glass">
+              <div class="crash-strip-head">
+                <p class="label">Recent Crash History</p>
+                <span id="history-text" class="tiny">Recent: none</span>
               </div>
+              <div id="crash-list" class="chips"></div>
             </section>
 
             <section id="bets-row" class="bets-row">
@@ -444,7 +460,10 @@
                 <p id="feedback-status" class="substatus">Share what happened and track updates below.</p>
                 <div class="support-requests-head">
                   <p class="label">My Support Requests</p>
-                  <button id="feedback-refresh-btn" class="btn ghost" type="button">Refresh</button>
+                  <div class="support-requests-actions">
+                    <button id="feedback-refresh-btn" class="btn ghost" type="button">Refresh</button>
+                    <button id="feedback-clear-btn" class="btn ghost" type="button">Delete All</button>
+                  </div>
                 </div>
                 <div id="feedback-requests" class="account-activity support-requests-list"></div>
               </section>
@@ -474,13 +493,13 @@
 
           <section class="glass card">
             <p class="label">Last Crashes</p>
-            <div id="crash-list" class="chips"></div>
+            <p class="tiny">Use History for full view.</p>
           </section>
         </aside>
       </main>
       <button id="mobile-balance-overlay" class="mobile-balance-overlay" type="button" aria-label="Close balance panel"></button>
     </div>
 
-    <script src="script.js?v=20260227f"></script>
+    <script src="script.js?v=20260227g"></script>
   </body>
 </html>

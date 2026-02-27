@@ -1748,6 +1748,31 @@ a:focus-visible {
   gap: 6px;
 }
 
+.crash-strip {
+  margin-top: 6px;
+  border-radius: 12px;
+  padding: 8px;
+  border: 1px solid rgba(90, 138, 204, 0.34);
+}
+
+.crash-strip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.crash-strip-head .label {
+  margin: 0;
+}
+
+.crash-strip .chips {
+  max-height: 88px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
 .chip {
   padding: 4px 7px;
   border-radius: 8px;
@@ -2074,6 +2099,12 @@ h1 {
 
 .support-requests-head .label {
   margin: 0;
+}
+
+.support-requests-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .support-requests-list {
@@ -2981,6 +3012,10 @@ body.low-power-mode .live-badge .dot {
     gap: 6px;
   }
 
+  .support-requests-actions {
+    gap: 4px;
+  }
+
   .support-requests-head .btn {
     min-height: 30px;
     padding: 4px 8px;
@@ -3237,6 +3272,71 @@ body.low-power-mode .live-badge .dot {
 }
 
 /* Native app update prompt + final layout guardrails */
+.app-boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: radial-gradient(circle at 50% 28%, rgba(24, 60, 112, 0.38), rgba(3, 7, 14, 0.96));
+}
+
+.app-boot-card {
+  width: min(100%, 340px);
+  border-radius: 14px;
+  padding: 16px;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+
+.app-boot-logo {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+}
+
+.app-boot-loader {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(110, 164, 243, 0.2);
+  overflow: hidden;
+}
+
+.app-boot-loader > span {
+  display: block;
+  height: 100%;
+  width: 36%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #2fd0ff, #75ff8f);
+  animation: bootLoad 1.15s ease-in-out infinite;
+}
+
+@keyframes bootLoad {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(320%); }
+}
+
+body:not(.boot-open) .app-boot-splash {
+  display: none;
+}
+
+.offline-banner {
+  position: fixed;
+  left: 50%;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  transform: translateX(-50%);
+  z-index: 66;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  color: #ffe1c2;
+  border: 1px solid rgba(255, 162, 76, 0.42);
+  background: rgba(54, 24, 6, 0.9);
+}
+
 .app-update-modal {
   position: fixed;
   inset: 0;

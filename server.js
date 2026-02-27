@@ -3351,6 +3351,20 @@ async function handleFeedbackMine(req, res, urlObj) {
   });
 }
 
+async function handleFeedbackMineClear(req, res) {
+  const auth = requireUser(req, res);
+  if (!auth) return;
+
+  const [users] = await pool.query("SELECT phone FROM users WHERE id = ? LIMIT 1", [auth.id]);
+  const profilePhone = normalizePhone(users?.[0]?.phone || auth.phone || "");
+  const [out] = await pool.query(
+    `DELETE FROM feedback_messages
+     WHERE user_id = ? OR (user_id IS NULL AND phone = ?)`,
+    [auth.id, profilePhone]
+  );
+  json(res, 200, { ok: true, removed: Number(out?.affectedRows || 0) });
+}
+
 async function handleAdminFeedbackList(req, res, urlObj) {
   const statusRaw = String(urlObj.searchParams.get("status") || "open").trim().toLowerCase();
   const status = statusRaw === "resolved" ? "resolved" : statusRaw === "all" ? "all" : "open";
@@ -5963,6 +5977,11 @@ async function publicHandler(req, res) {
 
     if (req.method === "GET" && pathname === "/api/feedback/mine") {
       await handleFeedbackMine(req, res, urlObj);
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/api/feedback/mine/clear") {
+      await handleFeedbackMineClear(req, res);
       return;
     }
 
