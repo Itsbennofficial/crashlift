@@ -4256,6 +4256,24 @@ async function handleRoundStartCompat(req, res) {
   });
 }
 
+async function handleRoundHistory(req, res, urlObj) {
+  const limit = clamp(Number(urlObj.searchParams.get("limit")) || 30, 1, 100);
+  const [rows] = await pool.query(
+    `SELECT crash_point
+     FROM rounds
+     WHERE crash_point IS NOT NULL
+     ORDER BY id DESC
+     LIMIT ?`,
+    [limit]
+  );
+  json(res, 200, {
+    history: rows
+      .map((row) => round2(asNumber(row.crash_point, 0)))
+      .filter((v) => Number.isFinite(v) && v >= 1),
+    serverTime: nowMs(),
+  });
+}
+
 function handleRoundVerifyCompat(req, res) {
   readJsonBody(req)
     .then((body) => {
@@ -6022,6 +6040,11 @@ async function publicHandler(req, res) {
     // Compatibility endpoints for existing frontend flow.
     if (req.method === "POST" && pathname === "/api/round/start") {
       await handleRoundStartCompat(req, res);
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/api/round/history") {
+      await handleRoundHistory(req, res, urlObj);
       return;
     }
 

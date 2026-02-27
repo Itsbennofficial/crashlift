@@ -1768,9 +1768,17 @@ a:focus-visible {
 }
 
 .crash-strip .chips {
-  max-height: 88px;
-  overflow: auto;
-  padding-right: 2px;
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+
+.crash-strip .chip {
+  flex: 0 0 auto;
 }
 
 .chip {
@@ -2756,9 +2764,10 @@ body.low-power-mode .live-badge .dot {
   }
 
   .strategy-strip {
-    top: auto;
-    right: 8px;
-    bottom: 8px;
+    top: 8px;
+    left: 8px;
+    right: auto;
+    bottom: auto;
     width: min(230px, calc(100% - 16px));
     padding: 7px 8px;
   }
@@ -2777,8 +2786,8 @@ body.low-power-mode .live-badge .dot {
 
   .risk-pause-banner:not([hidden]) ~ .strategy-strip,
   .account-restriction-banner:not([hidden]) ~ .strategy-strip {
-    top: auto;
-    bottom: 8px;
+    top: 48px;
+    bottom: auto;
   }
 
   .bets-row {
@@ -2908,8 +2917,10 @@ body.low-power-mode .live-badge .dot {
 
   .strategy-strip {
     width: min(215px, calc(100% - 14px));
-    bottom: 7px;
-    right: 7px;
+    top: 7px;
+    left: 7px;
+    right: auto;
+    bottom: auto;
     padding: 6px 7px;
   }
 

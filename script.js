@@ -23,7 +23,7 @@ const ROUND_SYNC_WAITING_LOW_POWER_MS = 1400;
 const GROWTH_PROFILE_SYNC_MS = 20000;
 const UI_UPDATE_INTERVAL_MS = 90;
 const MAX_CRASH_HISTORY_ITEMS = 200;
-const CRASH_HISTORY_PREVIEW_COUNT = 35;
+const CRASH_HISTORY_PREVIEW_COUNT = 30;
 const CRASH_HISTORY_MODAL_PAGE_SIZE = 40;
 const APP_UPDATE_CHECK_MS = 120000;
 
@@ -210,9 +210,11 @@ const ui = {
   accountsToggle: document.getElementById("accounts-toggle"),
   accountsPanel: document.getElementById("accounts-panel"),
   accountsOverlay: document.getElementById("accounts-overlay"),
+  accountsBackBtn: document.getElementById("accounts-back-btn"),
   notificationsToggle: document.getElementById("notifications-toggle"),
   notificationsPanel: document.getElementById("notifications-panel"),
   notificationsOverlay: document.getElementById("notifications-overlay"),
+  notificationsBackBtn: document.getElementById("notifications-back-btn"),
   notificationsRefreshBtn: document.getElementById("notifications-refresh-btn"),
   notificationsRefreshLabel: document.getElementById("notifications-refresh-label"),
   notificationsMarkAllBtn: document.getElementById("notifications-mark-all-btn"),
@@ -1109,6 +1111,28 @@ async function refreshApkDownloadLink() {
   }
 }
 
+async function fetchGlobalCrashHistory(limit = CRASH_HISTORY_PREVIEW_COUNT) {
+  try {
+    const data = await apiJson(`/api/round/history?limit=${Math.max(1, Math.min(60, Number(limit) || 30))}`, {
+      retries: 1,
+      retryDelayMs: 150,
+    });
+    const rows = Array.isArray(data?.history) ? data.history : [];
+    const values = rows
+      .map((v) => Number(v))
+      .filter((v) => Number.isFinite(v) && v >= 1 && v <= 250)
+      .map((v) => Number(v.toFixed(2)))
+      .slice(0, MAX_CRASH_HISTORY_ITEMS);
+    if (!values.length) return false;
+    state.history = values;
+    renderCrashHistory();
+    renderTicker();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function registerPwaServiceWorker() {
   if (isNativeAppRuntime) {
     await unregisterPwaServiceWorkers();
@@ -1920,6 +1944,7 @@ function startGameIfNeeded() {
   seedTickerValues();
   renderTicker();
   renderCrashHistory();
+  fetchGlobalCrashHistory(CRASH_HISTORY_PREVIEW_COUNT).catch(() => {});
   resizeCanvas();
   updateUi();
   preloadGraphics();
@@ -5396,8 +5421,9 @@ ui.slots.forEach((slotUi, slot) => {
 document.querySelectorAll("[data-set]").forEach((btn) => {
   btn.addEventListener("click", () => {
     const slot = Number(btn.getAttribute("data-slot"));
-    const fixed = Number(btn.getAttribute("data-set"));
-    const next = sanitizeBetAmount(fixed);
+    const delta = Number(btn.getAttribute("data-set"));
+    const current = Number(ui.slots[slot].amountInput.value) || 0;
+    const next = sanitizeBetAmount(current + delta);
     ui.slots[slot].amountInput.value = String(next);
     state.bets[slot].amount = next;
     saveState();
@@ -5456,6 +5482,9 @@ if (ui.accountsToggle) {
 if (ui.accountsOverlay) {
   ui.accountsOverlay.addEventListener("click", () => setAccountsOpen(false));
 }
+if (ui.accountsBackBtn) {
+  ui.accountsBackBtn.addEventListener("click", () => setAccountsOpen(false));
+}
 if (ui.notificationsToggle) {
   ui.notificationsToggle.addEventListener("click", () => {
     if (isAccountRestricted()) {
@@ -5471,6 +5500,9 @@ if (ui.notificationsToggle) {
 }
 if (ui.notificationsOverlay) {
   ui.notificationsOverlay.addEventListener("click", () => setNotificationsOpen(false));
+}
+if (ui.notificationsBackBtn) {
+  ui.notificationsBackBtn.addEventListener("click", () => setNotificationsOpen(false));
 }
 if (ui.notificationsRefreshBtn) {
   ui.notificationsRefreshBtn.addEventListener("click", async () => {
