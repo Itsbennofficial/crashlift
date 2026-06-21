@@ -1,11 +1,12 @@
-const CACHE_VERSION = "crashlift-v12";
+const CACHE_VERSION = "crashlift-v81";
 const CORE_ASSETS = [
   "/",
   "/index.html",
-  "/styles.css?v=20260227o",
-  "/script.js?v=20260227o",
+  "/styles.css?v=20260508a",
+  "/script.js?v=20260508a",
   "/manifest.webmanifest",
   "/assets/icons/crashlift-logo.png",
+  "/assets/icons/crashlift-logo.svg",
   "/assets/icons/crashlift-logo-full.png",
   "/assets/icons/crashlift-logo-full-trim.png",
 ];
@@ -72,4 +73,10 @@ self.addEventListener("fetch", (event) => {
         .catch(() => caches.match("/index.html"));
     })
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event?.data?.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });

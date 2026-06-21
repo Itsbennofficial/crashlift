@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CrashLift Withdrawal Queue Desk</title>
+    <link rel="icon" type="image/svg+xml" href="assets/icons/crashlift-logo.svg?v=20260302b" />
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/crashlift-logo.png?v=20260302b" />
+    <link rel="shortcut icon" href="assets/icons/crashlift-logo.png?v=20260302b" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet" />
+    <style>
+      :root {
+        --ink: #edf4ff;
+        --muted: #9eb0cb;
+        --line: #2a3e61;
+        --paper: #05080f;
+        --card: #0f1624;
+        --accent: #3fb4ff;
+        --good: #66dd9f;
+        --bad: #ff8898;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        color: var(--ink);
+        font-family: "Manrope", sans-serif;
+        background:
+          radial-gradient(circle at 8% 0%, rgba(63, 180, 255, 0.17), transparent 40%),
+          radial-gradient(circle at 85% 0%, rgba(92, 231, 192, 0.11), transparent 42%),
+          linear-gradient(180deg, rgba(8, 12, 22, 0.96), rgba(5, 8, 15, 0.99)),
+          var(--paper);
+      }
+
+      body.queue-auth-required {
+        overflow: hidden;
+      }
+
+      .auth-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: none;
+        place-items: center;
+        padding: 16px;
+        background: rgba(2, 8, 15, 0.82);
+        backdrop-filter: blur(7px);
+      }
+
+      body.queue-auth-required .auth-overlay {
+        display: grid;
+      }
+
+      body.queue-auth-required .desk {
+        pointer-events: none;
+        user-select: none;
+        filter: blur(2px);
+      }
+
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--card);
+        box-shadow: 0 22px 60px rgba(3, 8, 16, 0.5);
+      }
+
+      .auth-card {
+        width: min(100%, 420px);
+        padding: 16px;
+        display: grid;
+        gap: 10px;
+      }
+
+      .desk {
+        max-width: 1320px;
+        margin: 0 auto;
+        padding: 14px;
+        display: grid;
+        gap: 12px;
+      }
+
+      .panel {
+        padding: 14px;
+      }
+
+      .head {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .kicker {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.76rem;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        font-family: "IBM Plex Mono", monospace;
+      }
+
+      h1 {
+        margin: 4px 0 0;
+        font-size: clamp(1.06rem, 2.2vw, 1.55rem);
+      }
+
+      .head-actions,
+      .toolbar,
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .summary {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .pill {
+        border: 1px solid #3a557f;
+        border-radius: 999px;
+        padding: 6px 10px;
+        background: #111d33;
+        font-size: 0.76rem;
+      }
+
+      .field,
+      button {
+        font: inherit;
+      }
+
+      .field {
+        min-height: 42px;
+        border-radius: 10px;
+        border: 1px solid #334d75;
+        background: #091428;
+        color: var(--ink);
+        padding: 8px 10px;
+      }
+
+      .field:focus-visible,
+      button:focus-visible {
+        outline: 2px solid rgba(121, 204, 255, 0.95);
+        outline-offset: 2px;
+      }
+
+      .field.small {
+        width: 170px;
+      }
+
+      .btn {
+        min-height: 42px;
+        border-radius: 10px;
+        border: 1px solid #3b567d;
+        padding: 8px 12px;
+        background: linear-gradient(180deg, #1a2c47, #12243e);
+        color: #d7e7ff;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .btn:hover {
+        border-color: #63a8ff;
+      }
+
+      .btn.primary {
+        border-color: #279eff;
+        background: linear-gradient(180deg, #33a9ff, #1f7dff);
+        color: #fff;
+      }
+
+      .btn.danger {
+        border-color: #b75e6c;
+        color: #ffc0c9;
+      }
+
+      .status {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.86rem;
+      }
+
+      .good {
+        color: var(--good);
+      }
+
+      .bad {
+        color: var(--bad);
+      }
+
+      .table-wrap {
+        overflow: auto;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 980px;
+      }
+
+      thead th {
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #acc5e6;
+        background: #10223d;
+      }
+
+      th,
+      td {
+        border-bottom: 1px solid #213652;
+        padding: 10px 8px;
+        text-align: left;
+        font-size: 0.84rem;
+        vertical-align: top;
+      }
+
+      tbody tr:hover {
+        background: rgba(40, 71, 114, 0.2);
+      }
+
+      .row-actions {
+        display: flex;
+        gap: 6px;
+      }
+
+      .btn.slim {
+        min-height: 30px;
+        padding: 4px 8px;
+        font-size: 0.74rem;
+      }
+
+      @media (max-width: 820px) {
+        .field.small {
+          width: 100%;
+          flex: 1 1 100%;
+        }
+      }
+    </style>
+  </head>
+  <body class="queue-auth-required">
+    <section id="queue-auth-overlay" class="auth-overlay" aria-hidden="false">
+      <form id="queue-auth-form" class="auth-card card" autocomplete="on">
+        <p class="kicker">Withdrawal Queue Access</p>
+        <h2 style="margin: 0; font-size: 1.14rem">Queue Desk Sign In</h2>
+        <input
+          id="queue-auth-username"
+          class="field"
+          type="text"
+          name="username"
+          autocomplete="username"
+          value="queue"
+          placeholder="Username"
+          required
+        />
+        <div class="row">
+          <input
+            id="queue-auth-password"
+            class="field"
+            style="flex: 1 1 220px"
+            type="password"
+            name="password"
+            autocomplete="current-password"
+            placeholder="Password"
+            required
+          />
+          <button id="queue-auth-toggle" class="btn" type="button" aria-pressed="false">Show</button>
+        </div>
+        <button id="queue-auth-submit" class="btn primary" type="submit">Sign In</button>
+        <p id="queue-auth-status" class="status">Enter queue credentials to continue.</p>
+      </form>
+    </section>
+
+    <main class="desk">
+      <section class="panel card">
+        <div class="head">
+          <div>
+            <p class="kicker">CrashLift</p>
+            <h1>Withdrawal Queue Desk</h1>
+          </div>
+          <div class="head-actions">
+            <button id="queue-refresh-btn" class="btn" type="button">Refresh</button>
+            <button id="queue-export-btn" class="btn" type="button">Export CSV</button>
+            <button id="queue-logout-btn" class="btn danger" type="button">Logout</button>
+          </div>
+        </div>
+        <p id="queue-sync" class="status">Waiting for sync...</p>
+        <p id="queue-auto-reversal-state" class="status">Auto-reversal: OFF (manual refund only) • Default view: pending queue</p>
+        <div class="summary">
+          <span id="queue-count-all" class="pill">Visible: 0</span>
+          <span id="queue-count-queued" class="pill">Queued: 0</span>
+          <span id="queue-count-sent" class="pill">Sent: 0</span>
+          <span id="queue-count-failed" class="pill">Failed: 0</span>
+        </div>
+      </section>
+
+      <section class="panel card">
+        <div class="toolbar">
+          <select id="queue-filter-status" class="field small">
+            <option value="queued">Queued only</option>
+            <option value="all">All statuses</option>
+            <option value="sent">Sent only</option>
+            <option value="failed">Failed only</option>
+          </select>
+          <input id="queue-filter-phone" class="field small" type="search" placeholder="Filter by phone" />
+          <input id="queue-action-password" class="field small" type="password" autocomplete="current-password" placeholder="Queue password" />
+          <input id="queue-fail-reason" class="field" style="flex: 1 1 260px" type="text" maxlength="220" placeholder="Failure reason for fail+refund actions" />
+          <button id="queue-bulk-sent-btn" class="btn primary" type="button">Mark Visible Sent</button>
+          <button id="queue-bulk-failed-btn" class="btn danger" type="button">Mark Visible Fail + Refund</button>
+        </div>
+        <p id="queue-status" class="status">Queue actions idle.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>User</th>
+                <th>Payout Phone</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Gross</th>
+                <th>Receive</th>
+                <th>Tax</th>
+                <th>Transfer Fee</th>
+                <th>Reference / Reason</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="queue-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script src="admin-queue.js?v=20260302d"></script>
+  </body>
+</html>

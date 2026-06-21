@@ -10,12 +10,12 @@
   "orientation": "portrait",
   "icons": [
     {
-      "src": "/assets/icons/crashlift-logo-full.png",
+      "src": "/assets/icons/crashlift-logo.png",
       "sizes": "512x512",
       "type": "image/png"
     },
     {
-      "src": "/assets/icons/crashlift-logo-full-trim.png",
+      "src": "/assets/icons/crashlift-logo.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

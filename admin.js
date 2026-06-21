@@ -16,11 +16,15 @@ const ui = {
   metricsSync: document.getElementById("metrics-sync"),
   mBankroll: document.getElementById("m-bankroll"),
   mProfit: document.getElementById("m-profit"),
+  mProfitProtectionPeak: document.getElementById("m-profit-protection-peak"),
   mMargin: document.getElementById("m-margin"),
   mOpenStake: document.getElementById("m-open-stake"),
   mWallets: document.getElementById("m-wallets"),
   mReserveFloor: document.getElementById("m-reserve-floor"),
   mLiquidity: document.getElementById("m-liquidity"),
+  mIntaSendCurrent: document.getElementById("m-intasend-current"),
+  mIntaSendAvailable: document.getElementById("m-intasend-available"),
+  mIntaSendWallet: document.getElementById("m-intasend-wallet"),
   mRound: document.getElementById("m-round"),
   mUsers: document.getElementById("m-users"),
   mOpenBets: document.getElementById("m-open-bets"),
@@ -57,9 +61,30 @@ const ui = {
   registeredUsersSearch: document.getElementById("registered-users-search"),
   registeredUsersFilter: document.getElementById("registered-users-filter"),
   registeredUsersTableBody: document.getElementById("registered-users-table-body"),
+  growthGiftTarget: document.getElementById("growth-gift-target"),
+  growthGiftPoints: document.getElementById("growth-gift-points"),
+  growthGiftNote: document.getElementById("growth-gift-note"),
+  growthGiftBtn: document.getElementById("growth-gift-btn"),
+  growthGiftStatus: document.getElementById("growth-gift-status"),
+  manualCreditTarget: document.getElementById("manual-credit-target"),
+  manualCreditAmount: document.getElementById("manual-credit-amount"),
+  manualCreditPassword: document.getElementById("manual-credit-password"),
+  manualCreditNote: document.getElementById("manual-credit-note"),
+  manualCreditBtn: document.getElementById("manual-credit-btn"),
+  manualCreditStatus: document.getElementById("manual-credit-status"),
+  promoterTarget: document.getElementById("promoter-target"),
+  promoterCode: document.getElementById("promoter-code"),
+  promoterEnableBtn: document.getElementById("promoter-enable-btn"),
+  promoterDisableBtn: document.getElementById("promoter-disable-btn"),
+  promoterStatus: document.getElementById("promoter-status"),
+  promoterListSync: document.getElementById("promoter-list-sync"),
+  promoterListStatus: document.getElementById("promoter-list-status"),
+  promoterListBody: document.getElementById("promoter-list-body"),
   ownerTabWithdraw: document.getElementById("owner-tab-withdraw"),
+  ownerTabWithdrawals: document.getElementById("owner-tab-withdrawals"),
   ownerTabSweeps: document.getElementById("owner-tab-sweeps"),
   ownerPanelWithdraw: document.getElementById("owner-panel-withdraw"),
+  ownerPanelWithdrawals: document.getElementById("owner-panel-withdrawals"),
   ownerPanelSweeps: document.getElementById("owner-panel-sweeps"),
   combinedWithdrawBalance: document.getElementById("combined-withdraw-balance"),
   combinedWithdrawDestination: document.getElementById("combined-withdraw-destination"),
@@ -70,6 +95,26 @@ const ui = {
   ownerWithdrawBalance: document.getElementById("owner-withdraw-balance"),
   ownerSweepsSync: document.getElementById("owner-sweeps-sync"),
   ownerSweepsList: document.getElementById("owner-sweeps-list"),
+  withdrawQueueSync: document.getElementById("withdraw-queue-sync"),
+  withdrawQueueFilter: document.getElementById("withdraw-queue-filter"),
+  withdrawQueuePhone: document.getElementById("withdraw-queue-phone"),
+  withdrawQueuePassword: document.getElementById("withdraw-queue-password"),
+  withdrawQueueReason: document.getElementById("withdraw-queue-reason"),
+  withdrawQueueMarkVisibleSent: document.getElementById("withdraw-queue-mark-visible-sent"),
+  withdrawQueueMarkVisibleFailed: document.getElementById("withdraw-queue-mark-visible-failed"),
+  withdrawQueueExportCsv: document.getElementById("withdraw-queue-export-csv"),
+  withdrawQueueRefresh: document.getElementById("withdraw-queue-refresh"),
+  withdrawQueueStatus: document.getElementById("withdraw-queue-status"),
+  withdrawQueueTableBody: document.getElementById("withdraw-queue-table-body"),
+  depositHistorySync: document.getElementById("deposit-history-sync"),
+  depositHistoryFilter: document.getElementById("deposit-history-filter"),
+  depositHistoryPhone: document.getElementById("deposit-history-phone"),
+  depositHistoryPassword: document.getElementById("deposit-history-password"),
+  depositHistoryReason: document.getElementById("deposit-history-reason"),
+  depositHistoryRefresh: document.getElementById("deposit-history-refresh"),
+  depositHistoryStatus: document.getElementById("deposit-history-status"),
+  depositHistoryTableBody: document.getElementById("deposit-history-table-body"),
+  reconciliationStatus: document.getElementById("reconciliation-status"),
   bonusWalletSync: document.getElementById("bonus-wallet-sync"),
   bonusWalletBalance: document.getElementById("bonus-wallet-balance"),
   bonusWalletBalanceInline: document.getElementById("bonus-wallet-balance-inline"),
@@ -97,9 +142,27 @@ const ui = {
   riskMarginFloor: document.getElementById("risk-margin-floor"),
   riskLiquidityFloor: document.getElementById("risk-liquidity-floor"),
   riskDailyLossCap: document.getElementById("risk-daily-loss-cap"),
+  riskOwnerSweepPaused: document.getElementById("risk-owner-sweep-paused"),
+  riskPromoterFirstRate: document.getElementById("risk-promoter-first-rate"),
+  riskPromoterStandardRate: document.getElementById("risk-promoter-standard-rate"),
+  riskPromoterTopRate: document.getElementById("risk-promoter-top-rate"),
+  riskPromoterFirstMax: document.getElementById("risk-promoter-first-max"),
+  riskPromoterClaimMin: document.getElementById("risk-promoter-claim-min"),
+  riskPromoterAutoTier: document.getElementById("risk-promoter-auto-tier"),
+  riskPromoterTopReferrals: document.getElementById("risk-promoter-top-referrals"),
+  riskPromoterTopVolume: document.getElementById("risk-promoter-top-volume"),
+  riskPromoterTopRewarded: document.getElementById("risk-promoter-top-rewarded"),
+  riskPromoterHoldStandard: document.getElementById("risk-promoter-hold-standard"),
+  riskPromoterHoldTop: document.getElementById("risk-promoter-hold-top"),
+  riskPromoterTierReview: document.getElementById("risk-promoter-tier-review"),
   riskSave: document.getElementById("risk-save"),
   riskPause: document.getElementById("risk-pause"),
   riskUnpause: document.getElementById("risk-unpause"),
+  riskMaintenanceNotice: document.getElementById("risk-maintenance-notice"),
+  riskMaintenancePassword: document.getElementById("risk-maintenance-password"),
+  riskMaintenanceEnable: document.getElementById("risk-maintenance-enable"),
+  riskMaintenanceDisable: document.getElementById("risk-maintenance-disable"),
+  riskMaintenanceStatus: document.getElementById("risk-maintenance-status"),
   riskStatus: document.getElementById("risk-status"),
   metricSearch: document.getElementById("metric-search"),
   metricFilterCount: document.getElementById("metric-filter-count"),
@@ -113,13 +176,17 @@ let pollTimer = null;
 let growthPollTick = 0;
 let usersPollTick = 0;
 let sweepsPollTick = 0;
+let withdrawQueuePollTick = 0;
 let metricsPollTick = 0;
+let lastMaintenanceNoticeValue = "";
+let maintenanceNoticeDirty = false;
 let feedbackPollTick = 0;
 let bonusWalletPollTick = 0;
 let notificationsPollTick = 0;
 let kpiPollTick = 0;
 let auditPollTick = 0;
-let activeOwnerIncomeTab = "withdraw";
+let depositHistoryPollTick = 0;
+let activeOwnerIncomeTab = "withdrawals";
 let latestUpcomingPayload = null;
 let latestUpcomingValues = [];
 let latestRegisteredUsersRows = [];
@@ -127,6 +194,7 @@ let latestRegisteredUsersNowTs = Date.now();
 let latestRegisteredUsersMaxEligibleDeposits = 10;
 let latestOwnerIncomeBalance = 0;
 let latestBonusVaultBalance = 0;
+let latestVisibleWithdrawalQueueIds = [];
 let registeredUsersSearchTouched = false;
 let adminAuthenticated = false;
 let opsState = {
@@ -136,6 +204,8 @@ let opsState = {
   growth: "warn",
   users: "warn",
   sweeps: "warn",
+  ownerIncome: "warn",
+  deposits: "warn",
   bonusWallet: "warn",
   notifications: "warn",
   feedback: "warn",
@@ -144,6 +214,11 @@ let opsState = {
 const OWNER_SWEEPS_HISTORY_LIMIT = 120;
 const ADMIN_ONLINE_WINDOW_MS = 90_000;
 const COMPACT_MODE_KEY = "adminCompactMode";
+const ADMIN_BASE_PATH = (() => {
+  const pathname = String(window.location.pathname || "/");
+  const match = pathname.match(/^\/[^/]+/);
+  return match ? match[0] : "";
+})();
 const prefersReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const FAST_POLL_MS = 1500;
 const HIDDEN_POLL_MS = 5000;
@@ -201,6 +276,13 @@ function nowText() {
   return new Date().toLocaleTimeString();
 }
 
+function adminScopedPath(url) {
+  const raw = String(url || "");
+  if (!raw.startsWith("/")) return raw;
+  if (!ADMIN_BASE_PATH) return raw;
+  return `${ADMIN_BASE_PATH}${raw}`;
+}
+
 function normalizePhone(raw) {
   const digits = String(raw || "").replace(/\D/g, "");
   if (/^0[17]\d{8}$/.test(digits)) return `254${digits.slice(1)}`;
@@ -212,6 +294,17 @@ function displayPhone(raw) {
   const n = normalizePhone(raw);
   if (!n) return String(raw || "").trim();
   return `0${n.slice(3)}`;
+}
+
+function buildUserSelectorFromInput(raw) {
+  const text = String(raw || "").trim();
+  if (!text) return null;
+  const byPhone = normalizePhone(text);
+  if (byPhone) return { phone: byPhone };
+  const digits = text.replace(/^#/g, "");
+  const id = Number(digits);
+  if (Number.isInteger(id) && id > 0) return { userId: id };
+  return null;
 }
 
 function timeText(ts) {
@@ -302,7 +395,7 @@ function handleAdminUnauthorized(message = "Admin session expired. Sign in again
 }
 
 async function adminFetch(url, options = {}) {
-  const res = await fetch(url, options);
+  const res = await fetch(adminScopedPath(url), options);
   if (res.status === 401) {
     handleAdminUnauthorized("Admin authentication required.");
     const err = new Error("Admin authentication required");
@@ -498,15 +591,24 @@ function renderMetrics(payload) {
   const house = payload?.house || {};
   const live = payload?.live || {};
   const today = payload?.today || {};
+  const intasendWallet = live?.intasendWallet || null;
   const round = live.currentRound;
 
-  if (ui.mBankroll) ui.mBankroll.textContent = fmtMoney(house.bankroll);
+  if (ui.mBankroll) ui.mBankroll.textContent = fmtMoney(house.bankrollDisplay ?? house.bankroll);
   if (ui.mProfit) ui.mProfit.textContent = fmtMoney(house.totalProfit);
+  if (ui.mProfitProtectionPeak) ui.mProfitProtectionPeak.textContent = fmtMoney(house.profitProtectionPeak);
   if (ui.mMargin) ui.mMargin.textContent = fmtPct(house.realizedMarginPercent);
   if (ui.mOpenStake) ui.mOpenStake.textContent = fmtMoney(live.openStake);
   if (ui.mWallets) ui.mWallets.textContent = fmtMoney(live.totalUserBalances);
   if (ui.mReserveFloor) ui.mReserveFloor.textContent = fmtMoney(house.reserveFloorAmount);
   if (ui.mLiquidity) ui.mLiquidity.textContent = fmtMoney(house.freePayoutLiquidity);
+  if (ui.mIntaSendCurrent) ui.mIntaSendCurrent.textContent = intasendWallet ? fmtMoney(intasendWallet.currentBalance) : "-";
+  if (ui.mIntaSendAvailable) ui.mIntaSendAvailable.textContent = intasendWallet ? fmtMoney(intasendWallet.availableBalance) : "-";
+  if (ui.mIntaSendWallet) {
+    ui.mIntaSendWallet.textContent = intasendWallet
+      ? `${intasendWallet.walletId || "-"} · ${intasendWallet.currency || "KES"} · ${intasendWallet.canDisburse ? "disburse on" : "disburse off"}`
+      : "-";
+  }
   if (ui.mUsers) ui.mUsers.textContent = Number(live.users || 0).toLocaleString();
   if (ui.mOpenBets) ui.mOpenBets.textContent = Number(live.openBets || 0).toLocaleString();
   if (ui.mTodayBets) ui.mTodayBets.textContent = Number(today.totalBets || 0).toLocaleString();
@@ -515,9 +617,11 @@ function renderMetrics(payload) {
   latestOwnerIncomeBalance = round2(house.ownerIncomeBalance);
   updateCombinedWithdrawBalances();
   if (ui.combinedWithdrawDestination) {
-    ui.combinedWithdrawDestination.textContent = String(house.adminWithdrawLockedPhone || "0701577917");
+    ui.combinedWithdrawDestination.textContent = String(house.adminWithdrawLockedPhone || "-");
   }
   if (ui.mOwnerWithdrawn) ui.mOwnerWithdrawn.textContent = fmtMoney(house.ownerIncomeWithdrawn);
+  if (ui.mBonusVault) ui.mBonusVault.textContent = fmtMoney(house.bonusVaultBalance);
+  if (ui.mBonusVaultWithdrawn) ui.mBonusVaultWithdrawn.textContent = fmtMoney(house.bonusVaultWithdrawn);
   if (ui.mOwnerNextSweep) {
     const rate = Number(house.ownerSweepRatePercent || 0);
     ui.mOwnerNextSweep.textContent = `${timeText(house.ownerNextSweepAt)} (${rate.toFixed(2)}%)`;
@@ -539,10 +643,35 @@ function renderMetrics(payload) {
 
   if (ui.riskStatus) {
     const paused = !!house.bettingPaused;
-    if (paused) {
-      ui.riskStatus.innerHTML = `<span class="bad">Betting paused${house.pauseManualOnly ? " (manual unlock required)" : ""}: ${house.pauseReason || "No reason set"}.</span>`;
-    } else {
-      ui.riskStatus.innerHTML = '<span class="good">Betting active.</span>';
+    const sweepPaused = !!house.ownerSweepPaused;
+    const maintenanceMode = !!house.maintenanceMode;
+    const maintenanceNotice = String(house.maintenanceNotice || "").trim();
+    const maintenanceText = maintenanceMode
+      ? `<span class="bad">Maintenance mode is active.</span>`
+      : '<span class="good">Maintenance mode is inactive.</span>';
+    const bettingText = paused
+      ? `<span class="bad">Betting paused${house.pauseManualOnly ? " (manual unlock required)" : ""}: ${house.pauseReason || "No reason set"}.</span>`
+      : '<span class="good">Betting active.</span>';
+    const sweepText = sweepPaused
+      ? '<span class="warn"> Owner sweeps paused.</span>'
+      : '<span class="good"> Owner sweeps active.</span>';
+    ui.riskStatus.innerHTML = `${maintenanceText} ${bettingText}${sweepText}`;
+    if (ui.riskMaintenanceStatus) {
+      ui.riskMaintenanceStatus.innerHTML = maintenanceMode
+        ? `<span class="bad">Live notice: ${maintenanceNotice || "Scheduled maintenance is active."}</span>`
+        : '<span class="good">Maintenance mode is inactive.</span>';
+    }
+  }
+  if (ui.riskMaintenanceNotice) {
+    const nextMaintenanceNotice = String(house.maintenanceNotice || "");
+    const currentMaintenanceNotice = String(ui.riskMaintenanceNotice.value || "");
+    if (currentMaintenanceNotice === nextMaintenanceNotice) {
+      lastMaintenanceNoticeValue = nextMaintenanceNotice;
+      maintenanceNoticeDirty = false;
+    }
+    if (document.activeElement !== ui.riskMaintenanceNotice && !maintenanceNoticeDirty) {
+      ui.riskMaintenanceNotice.value = nextMaintenanceNotice;
+      lastMaintenanceNoticeValue = nextMaintenanceNotice;
     }
   }
   if (ui.riskMarginFloor && document.activeElement !== ui.riskMarginFloor) {
@@ -553,6 +682,45 @@ function renderMetrics(payload) {
   }
   if (ui.riskDailyLossCap && document.activeElement !== ui.riskDailyLossCap) {
     ui.riskDailyLossCap.value = String(Math.round(Number(house.dailyMaxLossCap || 0)));
+  }
+  if (ui.riskOwnerSweepPaused && document.activeElement !== ui.riskOwnerSweepPaused) {
+    ui.riskOwnerSweepPaused.checked = !!house.ownerSweepPaused;
+  }
+  if (ui.riskPromoterFirstRate && document.activeElement !== ui.riskPromoterFirstRate) {
+    ui.riskPromoterFirstRate.value = Number(house.promoterFirstRewardRatePercent || 0).toFixed(2);
+  }
+  if (ui.riskPromoterStandardRate && document.activeElement !== ui.riskPromoterStandardRate) {
+    ui.riskPromoterStandardRate.value = Number(house.promoterStandardRewardRatePercent || 0).toFixed(2);
+  }
+  if (ui.riskPromoterTopRate && document.activeElement !== ui.riskPromoterTopRate) {
+    ui.riskPromoterTopRate.value = Number(house.promoterTopRewardRatePercent || 0).toFixed(2);
+  }
+  if (ui.riskPromoterFirstMax && document.activeElement !== ui.riskPromoterFirstMax) {
+    ui.riskPromoterFirstMax.value = String(Math.round(Number(house.promoterFirstRewardMaxDeposits || 1)));
+  }
+  if (ui.riskPromoterClaimMin && document.activeElement !== ui.riskPromoterClaimMin) {
+    ui.riskPromoterClaimMin.value = Number(house.promoterClaimMinAmount || 0).toFixed(2);
+  }
+  if (ui.riskPromoterAutoTier && document.activeElement !== ui.riskPromoterAutoTier) {
+    ui.riskPromoterAutoTier.checked = !!house.promoterAutoTierEnabled;
+  }
+  if (ui.riskPromoterTopReferrals && document.activeElement !== ui.riskPromoterTopReferrals) {
+    ui.riskPromoterTopReferrals.value = String(Math.round(Number(house.promoterTopTierMinReferrals30d || 1)));
+  }
+  if (ui.riskPromoterTopVolume && document.activeElement !== ui.riskPromoterTopVolume) {
+    ui.riskPromoterTopVolume.value = String(Math.round(Number(house.promoterTopTierMinVolume30d || 0)));
+  }
+  if (ui.riskPromoterTopRewarded && document.activeElement !== ui.riskPromoterTopRewarded) {
+    ui.riskPromoterTopRewarded.value = String(Math.round(Number(house.promoterTopTierMinRewardedDeposits30d || 1)));
+  }
+  if (ui.riskPromoterHoldStandard && document.activeElement !== ui.riskPromoterHoldStandard) {
+    ui.riskPromoterHoldStandard.value = String(Math.round(Number(house.promoterHoldMinutesStandard || 0)));
+  }
+  if (ui.riskPromoterHoldTop && document.activeElement !== ui.riskPromoterHoldTop) {
+    ui.riskPromoterHoldTop.value = String(Math.round(Number(house.promoterHoldMinutesTop || 0)));
+  }
+  if (ui.riskPromoterTierReview && document.activeElement !== ui.riskPromoterTierReview) {
+    ui.riskPromoterTierReview.value = String(Math.round(Number(house.promoterTierReviewIntervalMinutes || 30)));
   }
   applyMetricFilter();
 }
@@ -659,7 +827,11 @@ function renderGrowthMetrics(payload) {
     }
   }
 
-  if (ui.growthSync) ui.growthSync.textContent = `Updated ${nowText()}`;
+  if (ui.growthSync) {
+    const promoterInfo = `Promoters ${fmtWhole(growth.promotersEnabled)} (Top ${fmtWhole(growth.promotersTopTier)}) · ` +
+      `Claimable ${fmtMoney(growth.promoterRewardsClaimableAmount)} · Pool ${fmtMoney(growth.promoterCommissionPool)}`;
+    ui.growthSync.textContent = `Updated ${nowText()} · ${promoterInfo}`;
+  }
   applyMetricFilter();
 }
 
@@ -698,6 +870,9 @@ function renderRegisteredUsersTableRows(rows = []) {
     const used = Math.max(0, Number(row?.referralBonusEligibleUsed || 0));
     const activeAmount = fmtMoney(Number(row?.referralBonusActiveAmount || 0));
     const activeCount = Math.max(0, Number(row?.referralBonusActiveCount || 0));
+    const promoterEnabled = !!row?.promoterEnabled;
+    const promoterCode = String(row?.promoterCode || "").trim();
+    const promoCodeUsed = String(row?.promoCodeUsed || "").trim();
 
     const idCell = document.createElement("td");
     idCell.textContent = `#${fmtWhole(row?.id)}`;
@@ -716,7 +891,9 @@ function renderRegisteredUsersTableRows(rows = []) {
     referralCell.textContent =
       `Ref ${fmtWhole(referralsCount)} | Qualified ${fmtWhole(qualified)} | ` +
       `Eligible used ${fmtWhole(used)}/${fmtWhole(latestRegisteredUsersMaxEligibleDeposits)} | ` +
-      `Active ${activeAmount} (${fmtWhole(activeCount)})`;
+      `Active ${activeAmount} (${fmtWhole(activeCount)}) | ` +
+      `Promoter ${promoterEnabled ? (promoterCode || "ON") : "OFF"} | ` +
+      `Promo used ${promoCodeUsed || "-"}`;
 
     const seenCell = document.createElement("td");
     seenCell.textContent = isOnline ? "active now" : ageText(row?.lastSeenAt, latestRegisteredUsersNowTs);
@@ -724,6 +901,59 @@ function renderRegisteredUsersTableRows(rows = []) {
     tr.append(idCell, phoneCell, statusCell, walletCell, referralCell, seenCell);
     ui.registeredUsersTableBody.appendChild(tr);
   });
+}
+
+function renderPromoterRoster(rows = []) {
+  if (!ui.promoterListBody) return;
+  const promoters = (Array.isArray(rows) ? rows : [])
+    .filter((row) => !!row?.promoterEnabled)
+    .sort((a, b) => Number(a?.id || 0) - Number(b?.id || 0));
+
+  ui.promoterListBody.innerHTML = "";
+
+  if (!promoters.length) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 8;
+    td.className = "registered-users-empty";
+    td.textContent = "No active promoters found.";
+    tr.appendChild(td);
+    ui.promoterListBody.appendChild(tr);
+    if (ui.promoterListStatus) ui.promoterListStatus.textContent = "0 active promoters";
+    if (ui.promoterListSync) ui.promoterListSync.textContent = `Updated ${nowText()}`;
+    return;
+  }
+
+  promoters.forEach((row) => {
+    const tr = document.createElement("tr");
+    const tier = String(row?.promoterTier || "standard").trim() || "standard";
+    const referralsCount = Math.max(0, Number(row?.referralsCount || 0));
+    const qualifiedReferrals = Math.max(0, Number(row?.qualifiedReferrals || 0));
+    const rewardedDeposits = Math.max(0, Number(row?.promoDepositRewardCount || 0));
+
+    const appendCell = (value) => {
+      const td = document.createElement("td");
+      td.textContent = String(value);
+      tr.appendChild(td);
+      return td;
+    };
+
+    appendCell(`#${fmtWhole(row?.id)}`);
+    appendCell(displayPhone(row?.phone || ""));
+    appendCell(String(row?.promoterCode || "-"));
+    appendCell(tier);
+    appendCell(fmtWhole(referralsCount));
+    appendCell(fmtWhole(qualifiedReferrals));
+    appendCell(fmtWhole(rewardedDeposits));
+    appendCell(dateTimeText(row?.promoterActivatedAt));
+
+    ui.promoterListBody.appendChild(tr);
+  });
+
+  if (ui.promoterListStatus) {
+    ui.promoterListStatus.textContent = `${fmtWhole(promoters.length)} active promoters visible • live with users refresh`;
+  }
+  if (ui.promoterListSync) ui.promoterListSync.textContent = `Updated ${nowText()}`;
 }
 
 function applyRegisteredUsersFilter() {
@@ -777,6 +1007,7 @@ function renderRegisteredUsers(payload) {
   }
 
   applyRegisteredUsersFilter();
+  renderPromoterRoster(users);
 
   if (ui.registeredUsersSync) ui.registeredUsersSync.textContent = `Updated ${nowText()}`;
 }
@@ -927,7 +1158,7 @@ function openBanDeskForUser(phone, userId = null) {
   if (Number.isInteger(Number(userId)) && Number(userId) > 0) {
     params.set("userId", String(Number(userId)));
   }
-  window.location.href = `/admin-users.html?${params.toString()}`;
+  window.location.href = adminScopedPath(`/admin-users.html?${params.toString()}`);
 }
 
 function prepareSingleUserNotification(phone) {
@@ -944,6 +1175,26 @@ function prepareSingleUserNotification(phone) {
   notificationsSection?.scrollIntoView({ behavior: "smooth", block: "start" });
   if (ui.adminNotifStatus) {
     ui.adminNotifStatus.innerHTML = `<span class="good">Prepared message composer for ${displayPhone(normalized)}.</span>`;
+  }
+  return true;
+}
+
+function prepareGrowthGiftForUser(phone, suggestedPoints = 5) {
+  const normalized = normalizePhone(phone);
+  if (!normalized) return false;
+  if (ui.growthGiftTarget) ui.growthGiftTarget.value = displayPhone(normalized);
+  if (ui.growthGiftPoints && !Number.isFinite(Number(ui.growthGiftPoints.value || 0))) {
+    ui.growthGiftPoints.value = String(Math.max(1, Math.floor(Number(suggestedPoints) || 5)));
+  } else if (ui.growthGiftPoints && !String(ui.growthGiftPoints.value || "").trim()) {
+    ui.growthGiftPoints.value = String(Math.max(1, Math.floor(Number(suggestedPoints) || 5)));
+  }
+  if (ui.growthGiftNote && !String(ui.growthGiftNote.value || "").trim()) {
+    ui.growthGiftNote.value = "Thank you for sharing valuable feedback with our support team.";
+  }
+  const growthSection = document.getElementById("sec-growth");
+  growthSection?.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (ui.growthGiftStatus) {
+    ui.growthGiftStatus.innerHTML = `<span class="good">Prepared streak gift for ${displayPhone(normalized)}. Set points and send.</span>`;
   }
   return true;
 }
@@ -988,6 +1239,40 @@ function renderFeedbackInbox(payload) {
       meta.textContent = `${String(row.category || "general")} | ${dateTimeText(row.createdAt)}${phone}${note}`;
       body.append(msg, meta);
 
+      const attachmentUrl = String(row.attachmentUrl || row.screenshotUrl || "").trim();
+      if (attachmentUrl) {
+        const attachmentMime = String(row.attachmentMime || "").toLowerCase();
+        const isVideo = attachmentMime.startsWith("video/");
+        const attachment = document.createElement("a");
+        attachment.className = "feedback-attachment";
+        attachment.href = attachmentUrl;
+        attachment.target = "_blank";
+        attachment.rel = "noopener noreferrer";
+
+        let thumb;
+        if (isVideo) {
+          thumb = document.createElement("video");
+          thumb.className = "feedback-attachment-thumb";
+          thumb.src = attachmentUrl;
+          thumb.muted = true;
+          thumb.playsInline = true;
+          thumb.preload = "metadata";
+          thumb.controls = true;
+        } else {
+          thumb = document.createElement("img");
+          thumb.className = "feedback-attachment-thumb";
+          thumb.src = attachmentUrl;
+          thumb.alt = "Feedback attachment";
+          thumb.loading = "lazy";
+        }
+
+        const label = document.createElement("span");
+        label.textContent = isVideo ? "Open video" : "Open image";
+
+        attachment.append(thumb, label);
+        body.append(attachment);
+      }
+
       const actions = document.createElement("div");
       actions.className = "feedback-actions";
       if (phoneNormalized) {
@@ -1003,7 +1288,13 @@ function renderFeedbackInbox(payload) {
         messageBtn.className = "btn";
         messageBtn.dataset.feedbackMessageUserPhone = phoneNormalized;
         messageBtn.textContent = "Message User";
-        actions.append(openDeskBtn, messageBtn);
+
+        const giftBtn = document.createElement("button");
+        giftBtn.type = "button";
+        giftBtn.className = "btn";
+        giftBtn.dataset.feedbackGiftUserPhone = phoneNormalized;
+        giftBtn.textContent = "Gift Streak";
+        actions.append(openDeskBtn, messageBtn, giftBtn);
       }
       const toggleBtn = document.createElement("button");
       toggleBtn.type = "button";
@@ -1022,15 +1313,17 @@ function renderFeedbackInbox(payload) {
 }
 
 function setOwnerIncomeTab(tab) {
-  activeOwnerIncomeTab = tab === "sweeps" ? "sweeps" : "withdraw";
+  activeOwnerIncomeTab = tab === "sweeps" ? "sweeps" : "withdrawals";
+  const isWithdrawals = activeOwnerIncomeTab === "withdrawals";
   const isSweeps = activeOwnerIncomeTab === "sweeps";
 
-  if (ui.ownerTabWithdraw) ui.ownerTabWithdraw.classList.toggle("active", !isSweeps);
+  if (ui.ownerTabWithdrawals) ui.ownerTabWithdrawals.classList.toggle("active", isWithdrawals);
   if (ui.ownerTabSweeps) ui.ownerTabSweeps.classList.toggle("active", isSweeps);
-  if (ui.ownerPanelWithdraw) ui.ownerPanelWithdraw.classList.toggle("active", !isSweeps);
+  if (ui.ownerPanelWithdrawals) ui.ownerPanelWithdrawals.classList.toggle("active", isWithdrawals);
   if (ui.ownerPanelSweeps) ui.ownerPanelSweeps.classList.toggle("active", isSweeps);
 
   if (isSweeps) fetchOwnerIncomeHistory();
+  if (isWithdrawals) fetchWithdrawQueue();
 }
 
 async function fetchUpcoming() {
@@ -1119,7 +1412,7 @@ async function fetchGrowthMetrics() {
 
 async function fetchRegisteredUsers() {
   try {
-    const res = await adminFetch("/api/admin/users?limit=220");
+    const res = await adminFetch("/api/admin/users?limit=1000");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     renderRegisteredUsers(data);
@@ -1180,6 +1473,467 @@ async function fetchBonusWallet() {
   }
 }
 
+function renderWithdrawQueue(data) {
+  const queue = Array.isArray(data?.queue) ? data.queue : [];
+  const totalCount = Math.max(queue.length, Number(data?.totalCount || 0));
+  latestVisibleWithdrawalQueueIds = queue
+    .map((row) => Number(row?.id))
+    .filter((id) => Number.isInteger(id) && id > 0);
+  if (ui.withdrawQueueTableBody) ui.withdrawQueueTableBody.innerHTML = "";
+  if (!queue.length) {
+    if (ui.withdrawQueueTableBody) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 10;
+      td.className = "registered-users-empty";
+      td.textContent = "No withdrawals for this filter.";
+      tr.appendChild(td);
+      ui.withdrawQueueTableBody.appendChild(tr);
+    }
+    if (ui.withdrawQueueSync) ui.withdrawQueueSync.textContent = `Showing 0 of ${totalCount} • Updated ${nowText()}`;
+    return;
+  }
+
+  queue.forEach((row) => {
+    const tr = document.createElement("tr");
+    const status = String(row.status || "queued");
+    const feeTotal = Number(row.b2cFee || 0) + Number(row.providerFee || 0);
+    const refOrReason = row.providerReference
+      ? `Ref: ${row.providerReference}`
+      : (row.failureReason ? `Reason: ${row.failureReason}` : "-");
+
+    const idTd = document.createElement("td");
+    idTd.textContent = `#${fmtWhole(row.id)}`;
+    tr.appendChild(idTd);
+
+    const phoneTd = document.createElement("td");
+    phoneTd.textContent = displayPhone(row.payoutPhone || row.userPhone || "");
+    tr.appendChild(phoneTd);
+
+    const statusTd = document.createElement("td");
+    statusTd.innerHTML = status === "sent"
+      ? "<span class=\"good\">Sent</span>"
+      : (status === "failed"
+          ? "<span class=\"bad\">Failed</span>"
+          : (status === "processing" ? "<span class=\"warn\">Processing</span>" : "Queued"));
+    tr.appendChild(statusTd);
+
+    const createdTd = document.createElement("td");
+    createdTd.textContent = dateTimeText(row.createdAt);
+    tr.appendChild(createdTd);
+
+    const grossTd = document.createElement("td");
+    grossTd.textContent = fmtMoney(Number(row.amount || 0));
+    tr.appendChild(grossTd);
+
+    const receiveTd = document.createElement("td");
+    receiveTd.textContent = fmtMoney(Number(row.netAmount || 0));
+    tr.appendChild(receiveTd);
+
+    const taxTd = document.createElement("td");
+    taxTd.textContent = fmtMoney(Number(row.tax || 0));
+    tr.appendChild(taxTd);
+
+    const transferTd = document.createElement("td");
+    transferTd.textContent = fmtMoney(feeTotal);
+    tr.appendChild(transferTd);
+
+    const noteTd = document.createElement("td");
+    noteTd.textContent = refOrReason;
+    tr.appendChild(noteTd);
+
+    const actionTd = document.createElement("td");
+    if (status === "queued" || status === "processing") {
+      const actions = document.createElement("div");
+      actions.className = "feedback-actions";
+      const sentBtn = document.createElement("button");
+      sentBtn.type = "button";
+      sentBtn.className = "btn btn-slim";
+      sentBtn.textContent = "Sent";
+      sentBtn.dataset.withdrawSent = String(row.id);
+
+      const failedBtn = document.createElement("button");
+      failedBtn.type = "button";
+      failedBtn.className = "btn btn-slim";
+      failedBtn.textContent = "Fail + Refund";
+      failedBtn.dataset.withdrawFailed = String(row.id);
+      actions.append(sentBtn, failedBtn);
+      actionTd.appendChild(actions);
+    } else {
+      actionTd.textContent = "-";
+    }
+    tr.appendChild(actionTd);
+
+    if (ui.withdrawQueueTableBody) ui.withdrawQueueTableBody.appendChild(tr);
+  });
+  if (ui.withdrawQueueSync) ui.withdrawQueueSync.textContent = `Showing ${queue.length} of ${totalCount} • Updated ${nowText()}`;
+}
+
+function renderDepositHistory(data) {
+  const rows = Array.isArray(data?.deposits) ? data.deposits : [];
+  const totalCount = Math.max(rows.length, Number(data?.totalCount || 0));
+  if (ui.depositHistoryTableBody) ui.depositHistoryTableBody.innerHTML = "";
+  if (!rows.length) {
+    if (ui.depositHistoryTableBody) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 9;
+      td.className = "registered-users-empty";
+      td.textContent = "No deposits for this filter.";
+      tr.appendChild(td);
+      ui.depositHistoryTableBody.appendChild(tr);
+    }
+    if (ui.depositHistorySync) ui.depositHistorySync.textContent = `Showing 0 of ${totalCount} • Updated ${nowText()}`;
+    return;
+  }
+
+  rows.forEach((row) => {
+    const tr = document.createElement("tr");
+    const status = String(row.status || "PENDING").toUpperCase();
+    const statusHtml = status === "COMPLETED"
+      ? "<span class=\"good\">Completed</span>"
+      : (status === "FAILED" ? "<span class=\"bad\">Failed</span>" : "Pending");
+    const providerText = String(row.paymentStatusDescription || "").trim() || "-";
+    const merchantText = [row.merchantReference, row.orderTrackingId].filter(Boolean).join(" / ") || "-";
+
+    const appendCell = (value, html = false) => {
+      const td = document.createElement("td");
+      if (html) td.innerHTML = value;
+      else td.textContent = String(value);
+      tr.appendChild(td);
+      return td;
+    };
+
+    appendCell(`#${fmtWhole(row.id)}`);
+    appendCell(displayPhone(row.phone || ""));
+    appendCell(statusHtml, true);
+    appendCell(dateTimeText(row.createdAt));
+    appendCell(fmtMoney(Number(row.amount || 0)));
+    appendCell(fmtMoney(Number(row.paidAmount || 0)));
+    appendCell(providerText);
+    appendCell(merchantText);
+
+    const actionTd = appendCell("-");
+    if (status === "PENDING") {
+      actionTd.textContent = "";
+      const actions = document.createElement("div");
+      actions.className = "feedback-actions";
+
+      const completeBtn = document.createElement("button");
+      completeBtn.type = "button";
+      completeBtn.className = "btn btn-slim";
+      completeBtn.textContent = "Complete";
+      completeBtn.dataset.depositComplete = String(row.id);
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "btn btn-slim";
+      cancelBtn.textContent = "Cancel";
+      cancelBtn.dataset.depositCancel = String(row.id);
+
+      actions.append(completeBtn, cancelBtn);
+      actionTd.appendChild(actions);
+    }
+    if (ui.depositHistoryTableBody) ui.depositHistoryTableBody.appendChild(tr);
+  });
+
+  if (ui.depositHistorySync) ui.depositHistorySync.textContent = `Showing ${rows.length} of ${totalCount} • Updated ${nowText()}`;
+}
+
+async function fetchWithdrawQueue() {
+  try {
+    const status = String(ui.withdrawQueueFilter?.value || "all");
+    const phone = String(ui.withdrawQueuePhone?.value || "").trim();
+    const qs = new URLSearchParams();
+    if (status) qs.set("status", status);
+    if (phone) qs.set("phone", phone);
+    qs.set("limit", "all");
+    const res = await adminFetch(`/api/admin/withdrawals?${qs.toString()}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    renderWithdrawQueue(data);
+    setOpsState("ownerIncome", "good");
+  } catch (err) {
+    if (isAdminAuthError(err)) {
+      setOpsState("ownerIncome", "warn");
+      return;
+    }
+    if (ui.withdrawQueueStatus) ui.withdrawQueueStatus.innerHTML = `<span class="bad">Queue error: ${err.message}</span>`;
+    setOpsState("ownerIncome", "bad");
+  } finally {
+    refreshOpsHealth();
+  }
+}
+
+async function fetchDepositHistory() {
+  try {
+    const status = String(ui.depositHistoryFilter?.value || "all");
+    const phone = String(ui.depositHistoryPhone?.value || "").trim();
+    const qs = new URLSearchParams();
+    if (status) qs.set("status", status);
+    if (phone) qs.set("phone", phone);
+    qs.set("limit", "all");
+    const res = await adminFetch(`/api/admin/deposits?${qs.toString()}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    renderDepositHistory(data);
+    setOpsState("deposits", "good");
+  } catch (err) {
+    if (isAdminAuthError(err)) {
+      setOpsState("deposits", "warn");
+      return;
+    }
+    if (ui.depositHistoryStatus) {
+      ui.depositHistoryStatus.innerHTML = `<span class="bad">Deposit history error: ${err.message}</span>`;
+    }
+    setOpsState("deposits", "bad");
+  } finally {
+    refreshOpsHealth();
+  }
+}
+
+async function markWithdrawalQueue(id, action) {
+  const requestId = Number(id);
+  if (!Number.isInteger(requestId) || requestId <= 0) return;
+  const adminPassword = String(ui.withdrawQueuePassword?.value || "");
+  if (!adminPassword) {
+    if (ui.withdrawQueueStatus) ui.withdrawQueueStatus.innerHTML = "<span class=\"bad\">Enter admin password for queue actions.</span>";
+    return;
+  }
+  const endpoint = action === "sent"
+    ? `/api/admin/withdrawals/${requestId}/mark-sent`
+    : `/api/admin/withdrawals/${requestId}/mark-failed`;
+  const failReason = String(ui.withdrawQueueReason?.value || "").trim();
+  if (action === "failed" && failReason.length < 4) {
+    if (ui.withdrawQueueStatus) ui.withdrawQueueStatus.innerHTML = "<span class=\"bad\">Enter a clear reason (4+ chars) before marking failed+refund.</span>";
+    return;
+  }
+  const payload = action === "sent"
+    ? { adminPassword }
+    : { adminPassword, reason: failReason };
+  if (ui.withdrawQueueStatus) {
+    ui.withdrawQueueStatus.textContent = action === "sent"
+      ? `Marking #${requestId} as sent...`
+      : `Marking #${requestId} as failed and refunding...`;
+  }
+  try {
+    const res = await adminFetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg = data && typeof data.error === "string" ? data.error : `HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    if (ui.withdrawQueueStatus) {
+      ui.withdrawQueueStatus.innerHTML = `<span class="good">Withdrawal #${requestId} updated to ${action === "sent" ? "sent" : "failed"}.</span>`;
+    }
+    await fetchWithdrawQueue();
+    await fetchMetrics();
+  } catch (err) {
+    if (isAdminAuthError(err)) return;
+    if (ui.withdrawQueueStatus) ui.withdrawQueueStatus.innerHTML = `<span class="bad">Queue update failed: ${err.message}</span>`;
+  }
+}
+
+async function bulkUpdateWithdrawalQueue(action) {
+  const adminPassword = String(ui.withdrawQueuePassword?.value || "");
+  if (!adminPassword) {
+    if (ui.withdrawQueueStatus) ui.withdrawQueueStatus.innerHTML = "<span class=\"bad\">Enter admin password for bulk actions.</span>";
+    return;
+  }
+  const ids = latestVisibleWithdrawalQueueIds.slice(0, 300);
+  if (!ids.length) {
+    if (ui.withdrawQueueStatus) ui.withdrawQueueStatus.innerHTML = "<span class=\"bad\">No visible rows to update.</span>";
+    return;
+  }
+  const reason = String(ui.withdrawQueueReason?.value || "").trim();
+  if (action === "failed" && reason.length < 4) {
+    if (ui.withdrawQueueStatus) ui.withdrawQueueStatus.innerHTML = "<span class=\"bad\">Enter a clear reason (4+ chars) for failed+refund bulk action.</span>";
+    return;
+  }
+  if (ui.withdrawQueueStatus) {
+    ui.withdrawQueueStatus.textContent = action === "sent"
+      ? `Marking ${ids.length} visible withdrawals as sent...`
+      : `Marking ${ids.length} visible withdrawals as failed and refunding...`;
+  }
+  try {
+    const res = await adminFetch("/api/admin/withdrawals/bulk-update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        adminPassword,
+        action,
+        ids,
+        reason: action === "failed" ? reason : undefined,
+      }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg = data && typeof data.error === "string" ? data.error : `HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    if (ui.withdrawQueueStatus) {
+      ui.withdrawQueueStatus.innerHTML = `<span class="good">Bulk ${action} complete. Updated ${fmtWhole(data?.updatedCount || 0)}, skipped ${fmtWhole(data?.skippedCount || 0)}.</span>`;
+    }
+    await fetchWithdrawQueue();
+    await fetchMetrics();
+    await fetchReconciliation();
+  } catch (err) {
+    if (isAdminAuthError(err)) return;
+    if (ui.withdrawQueueStatus) ui.withdrawQueueStatus.innerHTML = `<span class="bad">Bulk update failed: ${err.message}</span>`;
+  }
+}
+
+async function updateDepositHistory(id, action) {
+  const depositId = Number(id);
+  if (!Number.isInteger(depositId) || depositId <= 0) return;
+  const adminPassword = String(ui.depositHistoryPassword?.value || "");
+  if (!adminPassword) {
+    if (ui.depositHistoryStatus) ui.depositHistoryStatus.innerHTML = "<span class=\"bad\">Enter admin password for deposit actions.</span>";
+    return;
+  }
+  const reason = String(ui.depositHistoryReason?.value || "").trim();
+  const endpoint = action === "complete"
+    ? `/api/admin/deposits/${depositId}/complete`
+    : `/api/admin/deposits/${depositId}/cancel`;
+  if (ui.depositHistoryStatus) {
+    ui.depositHistoryStatus.textContent = action === "complete"
+      ? `Completing deposit #${depositId}...`
+      : `Cancelling deposit #${depositId}...`;
+  }
+  try {
+    const res = await adminFetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(
+        action === "complete"
+          ? { adminPassword, note: reason || undefined }
+          : { adminPassword, reason: reason || undefined }
+      ),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg = data && typeof data.error === "string" ? data.error : `HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    if (ui.depositHistoryStatus) {
+      ui.depositHistoryStatus.innerHTML = `<span class="good">Deposit #${depositId} updated to ${action === "complete" ? "completed" : "failed"}.</span>`;
+    }
+    await fetchDepositHistory();
+    await fetchMetrics();
+    await fetchRegisteredUsers();
+    await fetchReconciliation();
+  } catch (err) {
+    if (isAdminAuthError(err)) return;
+    if (ui.depositHistoryStatus) {
+      ui.depositHistoryStatus.innerHTML = `<span class="bad">Deposit update failed: ${err.message}</span>`;
+    }
+  }
+}
+
+function exportWithdrawalQueueCsv() {
+  const status = String(ui.withdrawQueueFilter?.value || "all");
+  const phone = String(ui.withdrawQueuePhone?.value || "").trim();
+  const qs = new URLSearchParams();
+  if (status) qs.set("status", status);
+  if (phone) qs.set("phone", phone);
+  const href = `/api/admin/withdrawals/export.csv?${qs.toString()}`;
+  window.open(href, "_blank", "noopener,noreferrer");
+}
+
+async function creditWalletFromAdmin() {
+  const selectorRaw = String(ui.manualCreditTarget?.value || "").trim();
+  const selector = buildUserSelectorFromInput(selectorRaw);
+  const amount = Number(ui.manualCreditAmount?.value || 0);
+  const adminPassword = String(ui.manualCreditPassword?.value || "");
+  const note = String(ui.manualCreditNote?.value || "").trim();
+  if (!selector) {
+    if (ui.manualCreditStatus) {
+      ui.manualCreditStatus.innerHTML = '<span class="bad">Enter a valid phone number or user ID.</span>';
+    }
+    return;
+  }
+  if (!Number.isFinite(amount) || amount <= 0) {
+    if (ui.manualCreditStatus) {
+      ui.manualCreditStatus.innerHTML = '<span class="bad">Enter a credit amount greater than zero.</span>';
+    }
+    return;
+  }
+  if (!adminPassword) {
+    if (ui.manualCreditStatus) {
+      ui.manualCreditStatus.innerHTML = '<span class="bad">Enter admin password to approve wallet credit.</span>';
+    }
+    return;
+  }
+  if (ui.manualCreditBtn) ui.manualCreditBtn.disabled = true;
+  if (ui.manualCreditStatus) ui.manualCreditStatus.textContent = "Applying wallet credit...";
+  try {
+    const res = await adminFetch("/api/admin/wallets/credit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: selector.userId,
+        phone: selector.phone,
+        amount,
+        note: note || undefined,
+        adminPassword,
+      }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg = data && typeof data.error === "string" ? data.error : `HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    const credit = data?.credit || {};
+    if (ui.manualCreditStatus) {
+      ui.manualCreditStatus.innerHTML = `<span class="good">Credited ${fmtMoney(credit.amount || amount)} to ${displayPhone(credit.phone || selector.phone || "") || `#${credit.id || "-"}`}. New balance ${fmtMoney(credit.balance || 0)}.</span>`;
+    }
+    if (ui.manualCreditAmount) ui.manualCreditAmount.value = "";
+    if (ui.manualCreditPassword) ui.manualCreditPassword.value = "";
+    if (ui.manualCreditNote) ui.manualCreditNote.value = "";
+    await fetchMetrics();
+    await fetchRegisteredUsers();
+    await fetchAdminNotifications();
+    await fetchReconciliation();
+  } catch (err) {
+    if (isAdminAuthError(err)) return;
+    if (ui.manualCreditStatus) {
+      ui.manualCreditStatus.innerHTML = `<span class="bad">Wallet credit failed: ${err.message}</span>`;
+    }
+  } finally {
+    if (ui.manualCreditBtn) ui.manualCreditBtn.disabled = false;
+  }
+}
+
+async function fetchReconciliation() {
+  try {
+    const res = await adminFetch("/api/admin/reconciliation");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    const checks = data?.reconciliation?.checks || {};
+    const queue = data?.reconciliation?.queue || {};
+    const delta = Number(checks?.bankrollDeltaFromLatestHouseLedger || 0);
+    const legacyDelta = Number(checks?.bankrollDeltaFromLedgerNet || 0);
+    const healthy = !!checks?.healthy;
+    if (ui.reconciliationStatus) {
+      ui.reconciliationStatus.innerHTML = healthy
+        ? `<span class="good">Reconciliation OK. Bankroll delta ${fmtMoney(delta)}. Queued withdrawals: ${fmtWhole(queue.queuedCount || 0)}.</span>`
+        : `<span class="bad">Reconciliation mismatch. Delta ${fmtMoney(delta)}. Queued withdrawals: ${fmtWhole(queue.queuedCount || 0)}.</span>`;
+      if (Math.abs(legacyDelta) > 0.05) {
+        ui.reconciliationStatus.innerHTML += ` <span class="warn">Legacy net drift ${fmtMoney(legacyDelta)}.</span>`;
+      }
+    }
+  } catch (err) {
+    if (isAdminAuthError(err)) return;
+    if (ui.reconciliationStatus) {
+      ui.reconciliationStatus.innerHTML = `<span class="bad">Reconciliation error: ${err.message}</span>`;
+    }
+  }
+}
+
 async function withdrawCombinedWallet() {
   const amount = Number(ui.combinedWithdrawAmount?.value);
   const adminPassword = String(ui.combinedWithdrawPassword?.value || "");
@@ -1214,8 +1968,10 @@ async function withdrawCombinedWallet() {
     const dest = String(wd.phone || "");
     const ownerPart = Number(wd.ownerPortion || 0);
     const bonusPart = Number(wd.bonusPortion || 0);
+    const requestId = Number(wd.requestId || 0);
+    const publicRef = String(wd.publicRef || "");
     if (ui.combinedWithdrawStatus) {
-      ui.combinedWithdrawStatus.innerHTML = `<span class="good">Sent ${fmtMoney(net)} to ${dest}. Gross ${fmtMoney(gross)} | Tx cost ${fmtMoney(fee)} | source owner ${fmtMoney(ownerPart)} + bonus ${fmtMoney(bonusPart)}.</span>`;
+      ui.combinedWithdrawStatus.innerHTML = `<span class="good">Queued ${fmtMoney(net)} to ${dest}. Gross ${fmtMoney(gross)} | Tx cost ${fmtMoney(fee)} | source owner ${fmtMoney(ownerPart)} + bonus ${fmtMoney(bonusPart)} | request #${fmtWhole(requestId)}${publicRef ? ` (${publicRef})` : ""}.</span>`;
     }
     if (ui.combinedWithdrawAmount) ui.combinedWithdrawAmount.value = "";
     if (ui.combinedWithdrawPassword) ui.combinedWithdrawPassword.value = "";
@@ -1403,24 +2159,200 @@ async function updateRiskControls(payload) {
   }
 }
 
+async function updateMaintenanceModeFromAdmin(enabled) {
+  const adminPassword = String(ui.riskMaintenancePassword?.value || "");
+  if (!adminPassword) {
+    if (ui.riskMaintenanceStatus) {
+      ui.riskMaintenanceStatus.innerHTML = '<span class="bad">Enter admin password to change maintenance mode.</span>';
+    }
+    return;
+  }
+  const notice = String(ui.riskMaintenanceNotice?.value || "").trim();
+  if (ui.riskMaintenanceEnable) ui.riskMaintenanceEnable.disabled = true;
+  if (ui.riskMaintenanceDisable) ui.riskMaintenanceDisable.disabled = true;
+  if (ui.riskMaintenanceStatus) {
+    ui.riskMaintenanceStatus.textContent = enabled
+      ? "Activating maintenance mode..."
+      : "Deactivating maintenance mode...";
+  }
+  try {
+    const payload = {
+      maintenanceMode: !!enabled,
+      maintenanceNotice: notice || undefined,
+      adminPassword,
+    };
+    const res = await adminFetch("/api/admin/risk-controls", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg = data && typeof data.error === "string" ? data.error : `HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    const controls = data?.controls || {};
+    if (ui.riskMaintenanceNotice) {
+      const syncedNotice = String(controls.maintenanceNotice || notice || "");
+      ui.riskMaintenanceNotice.value = syncedNotice;
+      lastMaintenanceNoticeValue = syncedNotice;
+      maintenanceNoticeDirty = false;
+    }
+    if (ui.riskMaintenancePassword) ui.riskMaintenancePassword.value = "";
+    if (ui.riskMaintenanceStatus) {
+      ui.riskMaintenanceStatus.innerHTML = controls.maintenanceMode
+        ? `<span class="good">Maintenance active. Notice is live to users now.</span>`
+        : '<span class="good">Maintenance deactivated. Users can resume normally.</span>';
+    }
+    await fetchMetrics();
+  } catch (err) {
+    if (isAdminAuthError(err)) return;
+    if (ui.riskMaintenanceStatus) {
+      ui.riskMaintenanceStatus.innerHTML = `<span class="bad">Maintenance update failed: ${err.message}</span>`;
+    }
+  } finally {
+    if (ui.riskMaintenanceEnable) ui.riskMaintenanceEnable.disabled = false;
+    if (ui.riskMaintenanceDisable) ui.riskMaintenanceDisable.disabled = false;
+  }
+}
+
+async function giftStreakPointsFromAdmin() {
+  const selectorRaw = String(ui.growthGiftTarget?.value || "").trim();
+  const selector = buildUserSelectorFromInput(selectorRaw);
+  const points = Math.floor(Number(ui.growthGiftPoints?.value || 0));
+  const note = String(ui.growthGiftNote?.value || "").trim();
+  if (!selector) {
+    if (ui.growthGiftStatus) {
+      ui.growthGiftStatus.innerHTML = '<span class="bad">Enter a valid phone number or user ID.</span>';
+    }
+    return;
+  }
+  if (!Number.isInteger(points) || points <= 0) {
+    if (ui.growthGiftStatus) {
+      ui.growthGiftStatus.innerHTML = '<span class="bad">Enter streak points greater than zero.</span>';
+    }
+    return;
+  }
+  if (ui.growthGiftBtn) ui.growthGiftBtn.disabled = true;
+  if (ui.growthGiftStatus) ui.growthGiftStatus.textContent = "Sending streak reward...";
+  try {
+    const res = await adminFetch("/api/admin/users/gift-streak", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: selector.userId,
+        phone: selector.phone,
+        points,
+        note: note || undefined,
+      }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg = data && typeof data.error === "string" ? data.error : `HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    const gift = data?.gift || {};
+    if (ui.growthGiftStatus) {
+      ui.growthGiftStatus.innerHTML =
+        `<span class="good">Awarded +${fmtWhole(gift.pointsAdded || points)} points to ${displayPhone(gift.phone || selector.phone || "") || `#${gift.id || "-"}`}.</span>`;
+    }
+    if (ui.growthGiftPoints) ui.growthGiftPoints.value = "";
+    if (ui.growthGiftNote) ui.growthGiftNote.value = "";
+    await fetchGrowthMetrics();
+    await fetchRegisteredUsers();
+    await fetchAdminNotifications();
+  } catch (err) {
+    if (isAdminAuthError(err)) return;
+    if (ui.growthGiftStatus) {
+      ui.growthGiftStatus.innerHTML = `<span class="bad">Could not gift streak points: ${err.message}</span>`;
+    }
+  } finally {
+    if (ui.growthGiftBtn) ui.growthGiftBtn.disabled = false;
+  }
+}
+
+async function updatePromoterStatusFromAdmin(enabled) {
+  const selectorRaw = String(ui.promoterTarget?.value || "").trim();
+  const selector = buildUserSelectorFromInput(selectorRaw);
+  const promoCodeRaw = String(ui.promoterCode?.value || "").trim().toUpperCase();
+  const promoCode = promoCodeRaw.replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
+  if (!selector) {
+    if (ui.promoterStatus) {
+      ui.promoterStatus.innerHTML = '<span class="bad">Enter a valid phone number or user ID.</span>';
+    }
+    return;
+  }
+  if (enabled && promoCode.length < 4) {
+    if (ui.promoterStatus) {
+      ui.promoterStatus.innerHTML = '<span class="bad">Promo code must be at least 4 characters.</span>';
+    }
+    return;
+  }
+  if (ui.promoterEnableBtn) ui.promoterEnableBtn.disabled = true;
+  if (ui.promoterDisableBtn) ui.promoterDisableBtn.disabled = true;
+  if (ui.promoterStatus) {
+    ui.promoterStatus.textContent = enabled ? "Enabling promoter profile..." : "Disabling promoter profile...";
+  }
+  try {
+    const res = await adminFetch("/api/admin/users/promoter", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        userId: selector.userId,
+        phone: selector.phone,
+        enabled: !!enabled,
+        promoCode: enabled ? promoCode : undefined,
+      }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const msg = data && typeof data.error === "string" ? data.error : `HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    const out = data?.promoter || {};
+    if (ui.promoterStatus) {
+      ui.promoterStatus.innerHTML = enabled
+        ? `<span class="good">Promoter enabled for ${displayPhone(out.phone || selector.phone || "") || `#${out.id || "-"}`} with code ${out.promoterCode || promoCode}.</span>`
+        : `<span class="good">Promoter disabled for ${displayPhone(out.phone || selector.phone || "") || `#${out.id || "-"}`}.</span>`;
+    }
+    if (ui.promoterCode && enabled) ui.promoterCode.value = String(out.promoterCode || promoCode || "");
+    await fetchRegisteredUsers();
+    await fetchGrowthMetrics();
+    await fetchAdminNotifications();
+  } catch (err) {
+    if (isAdminAuthError(err)) return;
+    if (ui.promoterStatus) {
+      ui.promoterStatus.innerHTML = `<span class="bad">Promoter update failed: ${err.message}</span>`;
+    }
+  } finally {
+    if (ui.promoterEnableBtn) ui.promoterEnableBtn.disabled = false;
+    if (ui.promoterDisableBtn) ui.promoterDisableBtn.disabled = false;
+  }
+}
+
 function startPolling() {
   if (!adminAuthenticated) return;
   stopPolling();
   growthPollTick = 0;
   usersPollTick = 0;
   sweepsPollTick = 0;
+  withdrawQueuePollTick = 0;
   metricsPollTick = 0;
   feedbackPollTick = 0;
   bonusWalletPollTick = 0;
   notificationsPollTick = 0;
   kpiPollTick = 0;
   auditPollTick = 0;
+  depositHistoryPollTick = 0;
   fetchUpcoming();
   fetchMetrics();
   fetchKpis();
   fetchGrowthMetrics();
   fetchRegisteredUsers();
   fetchOwnerIncomeHistory();
+  fetchWithdrawQueue();
+  fetchDepositHistory();
+  fetchReconciliation();
   fetchBonusWallet();
   fetchAdminNotifications();
   fetchFeedbackInbox();
@@ -1432,11 +2364,13 @@ function startPolling() {
     growthPollTick += 1;
     usersPollTick += 1;
     sweepsPollTick += 1;
+    withdrawQueuePollTick += 1;
     feedbackPollTick += 1;
     bonusWalletPollTick += 1;
     notificationsPollTick += 1;
     kpiPollTick += 1;
     auditPollTick += 1;
+    depositHistoryPollTick += 1;
     if (metricsPollTick >= 2) {
       metricsPollTick = 0;
       fetchMetrics();
@@ -1452,6 +2386,15 @@ function startPolling() {
     if (sweepsPollTick >= 16) {
       sweepsPollTick = 0;
       fetchOwnerIncomeHistory();
+    }
+    if (withdrawQueuePollTick >= 4) {
+      withdrawQueuePollTick = 0;
+      fetchWithdrawQueue();
+      fetchReconciliation();
+    }
+    if (depositHistoryPollTick >= 6) {
+      depositHistoryPollTick = 0;
+      fetchDepositHistory();
     }
     if (feedbackPollTick >= 4) {
       feedbackPollTick = 0;
@@ -1479,13 +2422,10 @@ function startPolling() {
 async function checkAdminAuthStatus() {
   resetRegisteredUsersSearchField(true);
   try {
-    const res = await fetch("/api/admin/auth/status");
+    const res = await fetch(adminScopedPath("/api/admin/auth/status"));
     const data = await res.json().catch(() => ({}));
     if (res.ok && data?.authenticated) {
       adminAuthenticated = true;
-      if (ui.adminAuthUsername && !ui.adminAuthUsername.value) {
-        ui.adminAuthUsername.value = String(data.username || "admin");
-      }
       setAdminAuthPrompt(false, "Admin session active.");
       startPolling();
       return true;
@@ -1519,7 +2459,7 @@ async function submitAdminLogin(ev) {
   }
 
   try {
-    const res = await fetch("/api/admin/auth/login", {
+    const res = await fetch(adminScopedPath("/api/admin/auth/login"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
@@ -1544,7 +2484,7 @@ async function submitAdminLogin(ev) {
 
 async function logoutAdmin() {
   try {
-    await fetch("/api/admin/auth/logout", { method: "POST" });
+    await fetch(adminScopedPath("/api/admin/auth/logout"), { method: "POST" });
   } catch {
     // Ignore logout transport errors and clear local access state.
   }
@@ -1561,6 +2501,9 @@ if (ui.refresh) {
     fetchKpis();
     fetchGrowthMetrics();
     fetchOwnerIncomeHistory();
+    fetchWithdrawQueue();
+    fetchDepositHistory();
+    fetchReconciliation();
     fetchBonusWallet();
     fetchAdminNotifications();
     fetchFeedbackInbox();
@@ -1621,6 +2564,10 @@ if (ui.feedbackList) {
       prepareSingleUserNotification(target.dataset.feedbackMessageUserPhone);
       return;
     }
+    if (target.dataset.feedbackGiftUserPhone) {
+      prepareGrowthGiftForUser(target.dataset.feedbackGiftUserPhone, 5);
+      return;
+    }
     if (target.dataset.feedbackId) {
       updateFeedbackStatus(target.dataset.feedbackId, target.dataset.feedbackStatus);
     }
@@ -1633,7 +2580,44 @@ if (ui.riskSave) {
       marginFloorPercent: Number(ui.riskMarginFloor?.value),
       liquidityFloorAmount: Number(ui.riskLiquidityFloor?.value),
       dailyMaxLossCap: Number(ui.riskDailyLossCap?.value),
+      ownerSweepPaused: !!ui.riskOwnerSweepPaused?.checked,
+      promoterFirstRewardRatePercent: Number(ui.riskPromoterFirstRate?.value),
+      promoterStandardRewardRatePercent: Number(ui.riskPromoterStandardRate?.value),
+      promoterTopRewardRatePercent: Number(ui.riskPromoterTopRate?.value),
+      promoterFirstRewardMaxDeposits: Number(ui.riskPromoterFirstMax?.value),
+      promoterClaimMinAmount: Number(ui.riskPromoterClaimMin?.value),
+      promoterAutoTierEnabled: !!ui.riskPromoterAutoTier?.checked,
+      promoterTopTierMinReferrals30d: Number(ui.riskPromoterTopReferrals?.value),
+      promoterTopTierMinVolume30d: Number(ui.riskPromoterTopVolume?.value),
+      promoterTopTierMinRewardedDeposits30d: Number(ui.riskPromoterTopRewarded?.value),
+      promoterHoldMinutesStandard: Number(ui.riskPromoterHoldStandard?.value),
+      promoterHoldMinutesTop: Number(ui.riskPromoterHoldTop?.value),
+      promoterTierReviewIntervalMinutes: Number(ui.riskPromoterTierReview?.value),
     });
+  });
+}
+if (ui.growthGiftBtn) {
+  ui.growthGiftBtn.addEventListener("click", () => {
+    if (!adminAuthenticated) return;
+    giftStreakPointsFromAdmin();
+  });
+}
+if (ui.manualCreditBtn) {
+  ui.manualCreditBtn.addEventListener("click", () => {
+    if (!adminAuthenticated) return;
+    creditWalletFromAdmin();
+  });
+}
+if (ui.promoterEnableBtn) {
+  ui.promoterEnableBtn.addEventListener("click", () => {
+    if (!adminAuthenticated) return;
+    updatePromoterStatusFromAdmin(true);
+  });
+}
+if (ui.promoterDisableBtn) {
+  ui.promoterDisableBtn.addEventListener("click", () => {
+    if (!adminAuthenticated) return;
+    updatePromoterStatusFromAdmin(false);
   });
 }
 if (ui.riskPause) {
@@ -1654,22 +2638,119 @@ if (ui.riskUnpause) {
     });
   });
 }
-if (ui.combinedWithdrawBtn) {
-  ui.combinedWithdrawBtn.addEventListener("click", () => {
+if (ui.riskMaintenanceEnable) {
+  ui.riskMaintenanceEnable.addEventListener("click", () => {
     if (!adminAuthenticated) return;
-    withdrawCombinedWallet();
+    updateMaintenanceModeFromAdmin(true);
   });
 }
-if (ui.ownerTabWithdraw) {
-  ui.ownerTabWithdraw.addEventListener("click", () => {
+if (ui.riskMaintenanceDisable) {
+  ui.riskMaintenanceDisable.addEventListener("click", () => {
     if (!adminAuthenticated) return;
-    setOwnerIncomeTab("withdraw");
+    updateMaintenanceModeFromAdmin(false);
+  });
+}
+if (ui.riskMaintenanceNotice) {
+  ui.riskMaintenanceNotice.addEventListener("input", () => {
+    maintenanceNoticeDirty = String(ui.riskMaintenanceNotice.value || "") !== lastMaintenanceNoticeValue;
+  });
+}
+// Default both history views to all records so the latest archive is always visible.
+if (ui.withdrawQueueFilter) ui.withdrawQueueFilter.value = "all";
+if (ui.depositHistoryFilter) ui.depositHistoryFilter.value = "all";
+if (ui.ownerTabWithdrawals) {
+  ui.ownerTabWithdrawals.addEventListener("click", () => {
+    if (!adminAuthenticated) return;
+    setOwnerIncomeTab("withdrawals");
   });
 }
 if (ui.ownerTabSweeps) {
   ui.ownerTabSweeps.addEventListener("click", () => {
     if (!adminAuthenticated) return;
     setOwnerIncomeTab("sweeps");
+  });
+}
+if (ui.withdrawQueueFilter) {
+  ui.withdrawQueueFilter.addEventListener("change", () => {
+    if (!adminAuthenticated) return;
+    fetchWithdrawQueue();
+  });
+}
+if (ui.depositHistoryFilter) {
+  ui.depositHistoryFilter.addEventListener("change", () => {
+    if (!adminAuthenticated) return;
+    fetchDepositHistory();
+  });
+}
+if (ui.withdrawQueuePhone) {
+  ui.withdrawQueuePhone.addEventListener("input", () => {
+    if (!adminAuthenticated) return;
+    fetchWithdrawQueue();
+  });
+}
+if (ui.depositHistoryPhone) {
+  ui.depositHistoryPhone.addEventListener("input", () => {
+    if (!adminAuthenticated) return;
+    fetchDepositHistory();
+  });
+}
+if (ui.withdrawQueueRefresh) {
+  ui.withdrawQueueRefresh.addEventListener("click", () => {
+    if (!adminAuthenticated) return;
+    fetchWithdrawQueue();
+    fetchReconciliation();
+  });
+}
+if (ui.depositHistoryRefresh) {
+  ui.depositHistoryRefresh.addEventListener("click", () => {
+    if (!adminAuthenticated) return;
+    fetchDepositHistory();
+  });
+}
+if (ui.withdrawQueueExportCsv) {
+  ui.withdrawQueueExportCsv.addEventListener("click", () => {
+    if (!adminAuthenticated) return;
+    exportWithdrawalQueueCsv();
+  });
+}
+if (ui.withdrawQueueMarkVisibleSent) {
+  ui.withdrawQueueMarkVisibleSent.addEventListener("click", () => {
+    if (!adminAuthenticated) return;
+    bulkUpdateWithdrawalQueue("sent");
+  });
+}
+if (ui.withdrawQueueMarkVisibleFailed) {
+  ui.withdrawQueueMarkVisibleFailed.addEventListener("click", () => {
+    if (!adminAuthenticated) return;
+    bulkUpdateWithdrawalQueue("failed");
+  });
+}
+if (ui.withdrawQueueTableBody) {
+  ui.withdrawQueueTableBody.addEventListener("click", (ev) => {
+    if (!adminAuthenticated) return;
+    const btn = ev.target instanceof HTMLElement ? ev.target.closest("button") : null;
+    if (!btn) return;
+    if (btn.dataset.withdrawSent) {
+      markWithdrawalQueue(btn.dataset.withdrawSent, "sent");
+      return;
+    }
+    if (btn.dataset.withdrawFailed) {
+      markWithdrawalQueue(btn.dataset.withdrawFailed, "failed");
+    }
+  });
+}
+if (ui.depositHistoryTableBody) {
+  ui.depositHistoryTableBody.addEventListener("click", (ev) => {
+    if (!adminAuthenticated) return;
+    const btn = ev.target instanceof HTMLElement ? ev.target.closest("button") : null;
+    if (!btn) return;
+    if (btn.dataset.depositComplete) {
+      updateDepositHistory(btn.dataset.depositComplete, "complete");
+      return;
+    }
+    if (btn.dataset.depositCancel) {
+      updateDepositHistory(btn.dataset.depositCancel, "cancel");
+    }
   });
 }
 if (ui.bonusWalletRefresh) {

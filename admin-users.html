@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CrashLift User Activity Desk</title>
+    <link rel="icon" type="image/svg+xml" href="assets/icons/crashlift-logo.svg?v=20260302b" />
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/crashlift-logo.png?v=20260302b" />
+    <link rel="shortcut icon" href="assets/icons/crashlift-logo.png?v=20260302b" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -224,13 +227,13 @@
   </head>
   <body class="admin-auth-required">
     <section id="admin-auth-overlay" class="auth-overlay" aria-hidden="false">
-      <form id="admin-auth-form" class="auth-card">
+      <form id="admin-auth-form" class="auth-card" autocomplete="off">
         <p class="kicker">restricted console</p>
         <h2 style="margin:0">Unlock User Activity Desk</h2>
         <p id="admin-auth-status" class="status-line warn">Enter admin credentials.</p>
-        <input id="admin-auth-username" type="text" autocomplete="username" placeholder="Admin username" />
+        <input id="admin-auth-username" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="Admin username" />
         <div class="row">
-          <input id="admin-auth-password" type="password" autocomplete="current-password" placeholder="Admin password" />
+          <input id="admin-auth-password" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" placeholder="Admin password" />
           <button id="admin-auth-password-toggle" type="button">Show</button>
         </div>
         <button id="admin-auth-submit" class="primary" type="submit">Unlock</button>
@@ -245,7 +248,7 @@
         </div>
         <div class="actions">
           <span id="ops-health" class="state-pill state-review">Checking</span>
-          <a class="btn" href="/admin.html">Back To Control Desk</a>
+          <a class="btn" href="admin.html">Back To Control Desk</a>
           <button id="admin-logout-btn" type="button">Sign Out</button>
         </div>
       </header>
@@ -351,6 +354,6 @@
       </section>
     </main>
 
-    <script src="admin-users.js?v=20260227b"></script>
+    <script src="admin-users.js?v=20260301a"></script>
   </body>
 </html>

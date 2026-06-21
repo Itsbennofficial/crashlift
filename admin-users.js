@@ -46,6 +46,18 @@ let selectedActivity = null;
 let usersPollTimer = null;
 let routeTargetUserId = null;
 let routeTargetPhone = "";
+const ADMIN_BASE_PATH = (() => {
+  const pathname = String(window.location.pathname || "/");
+  const match = pathname.match(/^\/[^/]+/);
+  return match ? match[0] : "";
+})();
+
+function adminScopedPath(url) {
+  const raw = String(url || "");
+  if (!raw.startsWith("/")) return raw;
+  if (!ADMIN_BASE_PATH) return raw;
+  return `${ADMIN_BASE_PATH}${raw}`;
+}
 
 function fmtWhole(v) {
   const n = Number(v);
@@ -139,7 +151,7 @@ function setMessageStatus(text, tone = "") {
 }
 
 async function adminFetch(url, options = {}) {
-  const res = await fetch(url, {
+  const res = await fetch(adminScopedPath(url), {
     method: options.method || "GET",
     headers: {
       "Content-Type": "application/json",
@@ -466,7 +478,7 @@ async function submitAdminLogin(ev) {
 
 async function logoutAdmin() {
   try {
-    await fetch("/api/admin/auth/logout", {
+    await fetch(adminScopedPath("/api/admin/auth/logout"), {
       method: "POST",
       credentials: "same-origin",
     });
@@ -553,13 +565,10 @@ async function bootstrap() {
   if (ui.messageSendBtn) ui.messageSendBtn.disabled = true;
   bindEvents();
   try {
-    const status = await fetch("/api/admin/auth/status", { credentials: "same-origin" });
+    const status = await fetch(adminScopedPath("/api/admin/auth/status"), { credentials: "same-origin" });
     const data = await status.json().catch(() => ({}));
     if (status.ok && data?.authenticated) {
       adminAuthenticated = true;
-      if (ui.adminAuthUsername && !ui.adminAuthUsername.value) {
-        ui.adminAuthUsername.value = String(data.username || "admin");
-      }
       setAuthPrompt(false, "Authenticated.", "good");
       setOpsHealth("Authenticated", "active");
       await loadUsers();

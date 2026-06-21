@@ -3,8 +3,97 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>CrashLift</title>
+    <title>CrashLift Kenya | Live Crash Rounds, Fast Deposit & Withdraw</title>
+    <meta
+      name="description"
+      content="Play live CrashLift rounds in Kenya with Decision Lens guidance, quick KES deposits and withdrawals, streak rewards, referral earnings, and Android app access."
+    />
+    <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />
+    <link rel="canonical" href="https://crashlift.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CrashLift" />
+    <meta property="og:title" content="CrashLift Kenya | Live Crash Rounds, Fast Deposit & Withdraw" />
+    <meta
+      property="og:description"
+      content="Live crash rounds for Kenya with Decision Lens planning, fast KES wallet actions, streak rewards, referral earnings, and Android app support."
+    />
+    <meta property="og:url" content="https://crashlift.com/" />
+    <meta property="og:image" content="https://crashlift.com/assets/icons/crashlift-logo-full-trim.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="CrashLift Kenya | Live Crash Rounds, Fast Deposit & Withdraw" />
+    <meta
+      name="twitter:description"
+      content="Live crash rounds, Decision Lens planning, fast KES deposits and withdrawals, and streak rewards on CrashLift."
+    />
+    <meta name="twitter:image" content="https://crashlift.com/assets/icons/crashlift-logo-full-trim.png" />
     <meta name="theme-color" content="#061426" />
+    <link rel="icon" href="/favicon.ico?v=20260303a" sizes="any" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/assets/icons/crashlift-favicon-48.png?v=20260303a" />
+    <link rel="icon" type="image/svg+xml" href="/assets/icons/crashlift-logo.svg?v=20260302b" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/crashlift-logo.png?v=20260302b" />
+    <link rel="shortcut icon" href="/assets/icons/crashlift-logo.png?v=20260302b" />
+    <link rel="apple-touch-icon" href="/assets/icons/crashlift-logo.png?v=20260302b" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        "name": "CrashLift",
+        "url": "https://crashlift.com/",
+        "logo": "https://crashlift.com/assets/icons/crashlift-logo.png"
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "CrashLift",
+        "url": "https://crashlift.com/",
+        "potentialAction": {
+          "@type": "SearchAction",
+          "target": "https://crashlift.com/?q={search_term_string}",
+          "query-input": "required name=search_term_string"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "ItemList",
+        "name": "CrashLift Quick Links",
+        "itemListElement": [
+          {
+            "@type": "SiteNavigationElement",
+            "position": 1,
+            "name": "Login / Register",
+            "url": "https://crashlift.com/#login-portal"
+          },
+          {
+            "@type": "SiteNavigationElement",
+            "position": 2,
+            "name": "Live Round & Entries",
+            "url": "https://crashlift.com/#bets-row"
+          },
+          {
+            "@type": "SiteNavigationElement",
+            "position": 3,
+            "name": "Cash Balance",
+            "url": "https://crashlift.com/#wallet-panel"
+          },
+          {
+            "@type": "SiteNavigationElement",
+            "position": 4,
+            "name": "Referral Tools",
+            "url": "https://crashlift.com/#wallet-referral-panel"
+          },
+          {
+            "@type": "SiteNavigationElement",
+            "position": 5,
+            "name": "Support & Feedback",
+            "url": "https://crashlift.com/#feedback-send-btn"
+          }
+        ]
+      }
+    </script>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,9 +101,9 @@
       href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Space+Grotesk:wght@400;500;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="styles.css?v=20260227o" />
+    <link rel="stylesheet" href="styles.css?v=20260508a" />
   </head>
-  <body>
+  <body class="login-open">
     <div id="app-boot-splash" class="app-boot-splash" aria-live="polite">
       <div class="app-boot-card glass">
         <img class="app-boot-logo" src="assets/icons/crashlift-logo.png" alt="CrashLift" />
@@ -26,12 +115,50 @@
     <div id="offline-banner" class="offline-banner" role="status" aria-live="polite" hidden>
       You are offline. Reconnect to continue live rounds.
     </div>
+    <div id="slow-network-banner" class="slow-network-banner" role="status" aria-live="polite" hidden>
+      Connection is slow. Live updates may delay.
+    </div>
+    <section id="maintenance-overlay" class="maintenance-overlay" aria-live="polite" aria-hidden="true">
+      <div class="maintenance-card glass">
+        <p class="label">Scheduled Maintenance</p>
+        <h3>We will be back shortly</h3>
+        <p id="maintenance-notice-text" class="substatus">
+          We are currently performing scheduled maintenance. Service will be back shortly. Thank you for your patience.
+        </p>
+        <div class="maintenance-support">
+          <p class="maintenance-support-title">Need to contact support?</p>
+          <input id="maintenance-contact" type="tel" placeholder="Phone (optional)" />
+          <textarea
+            id="maintenance-message"
+            rows="3"
+            maxlength="700"
+            placeholder="Share what you need and our support team will follow up."
+          ></textarea>
+          <button id="maintenance-send-btn" class="btn primary" type="button">Send to Support</button>
+          <p id="maintenance-status" class="substatus">You can send a message while maintenance is in progress.</p>
+        </div>
+      </div>
+    </section>
+    <section id="native-notification-modal" class="native-notification-modal" aria-live="polite" aria-hidden="true">
+      <div class="native-notification-card glass">
+        <p class="label">Stay Updated</p>
+        <h3>Enable reminders and never miss rewards</h3>
+        <p class="tiny">
+          Turn on notifications to get streak claim reminders, reward alerts, and quick return prompts. Accept notifications for the best CrashLift experience.
+        </p>
+        <p id="native-notification-status" class="substatus">Enable notifications to activate reminders.</p>
+        <div class="app-update-actions">
+          <button id="native-notification-later-btn" class="btn ghost" type="button">Later</button>
+          <button id="native-notification-enable-btn" class="btn primary" type="button">Enable Alerts</button>
+        </div>
+      </div>
+    </section>
     <div id="bg-vanta" aria-hidden="true"></div>
     <div id="bg-particles" aria-hidden="true"></div>
     <div class="bg-noise" aria-hidden="true"></div>
     <div class="bg-vignette" aria-hidden="true"></div>
     <section id="login-portal" class="login-portal" aria-live="polite">
-      <form id="login-form" class="login-card glass">
+      <form id="login-form" class="login-card glass" autocomplete="off">
         <p class="label">User Login</p>
         <h2 id="login-title" class="login-brand-lockup">
           <span class="brand-badge login-brand-badge" aria-hidden="true">
@@ -44,9 +171,9 @@
         </h2>
         <p id="login-mode-title" class="login-mode-title">Welcome Back</p>
         <p id="login-copy" class="login-copy">Sign in to continue.</p>
-        <input id="login-phone" type="tel" placeholder="Phone Number" autocomplete="tel" inputmode="numeric" />
+        <input id="login-phone" type="tel" placeholder="Phone Number" autocomplete="off" inputmode="numeric" />
         <div id="login-password-wrap" class="password-field">
-          <input id="login-password" type="password" placeholder="Password" autocomplete="current-password" />
+          <input id="login-password" type="password" placeholder="Password" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" />
           <button
             id="login-password-toggle"
             class="password-toggle-btn btn ghost"
@@ -57,12 +184,15 @@
             Show
           </button>
         </div>
+        <p id="login-password-requirements" class="login-password-requirements login-create-only">
+          Password requirement: minimum 6 characters.
+        </p>
         <div id="login-confirm-password-wrap" class="password-field">
           <input
             id="login-confirm-password"
             type="password"
             placeholder="Confirm Password"
-            autocomplete="new-password"
+            autocomplete="off"
           />
           <button
             id="login-confirm-password-toggle"
@@ -82,11 +212,127 @@
           placeholder="Referral code (optional)"
           autocomplete="off"
         />
+        <input
+          id="login-promo-code"
+          class="login-create-only"
+          type="text"
+          maxlength="24"
+          placeholder="Promo code (optional)"
+          autocomplete="off"
+        />
+        <input
+          id="login-recovery-pin"
+          class="login-reset-only"
+          type="password"
+          inputmode="numeric"
+          maxlength="6"
+          placeholder="OTP code (6 digits)"
+          autocomplete="one-time-code"
+        />
         <button id="login-btn" type="submit" class="btn primary">Login</button>
         <button id="auth-mode-toggle" type="button" class="btn ghost auth-mode-toggle">Create account</button>
-        <button id="continue-guest-btn" type="button" class="btn ghost">Continue in Demo</button>
+        <button id="forgot-password-btn" type="button" class="btn ghost auth-forgot-toggle">Forgot password?</button>
         <p id="login-status" class="substatus">Enter phone number and password to start.</p>
       </form>
+    </section>
+    <section id="recovery-file-modal" class="recovery-file-modal" aria-live="polite" aria-hidden="true">
+      <div class="recovery-file-card glass">
+        <p class="label">Recovery File Downloaded</p>
+        <h3>Keep this file safe</h3>
+        <p id="recovery-file-message" class="substatus">
+          This file stores your account recovery backup. Keep it private and offline.
+        </p>
+        <label class="checkline" style="margin: 4px 0 8px;">
+          <input id="recovery-file-confirm-check" type="checkbox" />
+          <span>I saved my recovery backup and understand I need it for password reset.</span>
+        </label>
+        <p id="recovery-file-confirm-status" class="substatus" style="margin-top: 0;">Please confirm to continue.</p>
+        <button id="recovery-file-redownload-btn" class="btn ghost" type="button">Re-download Recovery Backup</button>
+        <button id="recovery-file-close-btn" class="btn primary" type="button">I Understand</button>
+      </div>
+    </section>
+    <section id="welcome-offers-modal" class="welcome-offers-modal" aria-live="polite" aria-hidden="true">
+      <div class="welcome-offers-card glass">
+        <div class="welcome-offers-hero">
+          <p class="label">Welcome to CrashLift</p>
+          <h3>Quick Strategy Briefing</h3>
+          <p class="welcome-offers-subcopy">Read this once before your first round. It will help you plan cleaner entries and exits.</p>
+        </div>
+        <article class="welcome-offer primary welcome-offer-lens">
+          <div class="welcome-lens-head">
+            <p class="offer-title">Decision Lens (Cap)</p>
+            <span class="welcome-lens-pill">Key Edge</span>
+          </div>
+          <p class="welcome-lens-main">Cap = the highest planned range before takeoff, not a guaranteed finish line.</p>
+          <p class="offer-copy">When the round starts, crash can still tighten and happen lower at any moment. Use the cap to plan, then cash out on your own timing.</p>
+          <div class="welcome-lens-points">
+            <span>Use cap as a planning guide.</span>
+            <span>Do not wait for cap to be reached.</span>
+          </div>
+        </article>
+        <div class="welcome-offers-grid">
+          <article class="welcome-offer">
+            <p class="offer-title">Streak Rewards</p>
+            <p class="offer-copy">Claim streak points daily and convert them into bonus wallet value to keep momentum.</p>
+          </article>
+          <article class="welcome-offer">
+            <p class="offer-title">Referral Earnings</p>
+            <p class="offer-copy">Share your code, track each referral, and grow rewards from qualifying deposits.</p>
+          </article>
+          <article class="welcome-offer">
+            <p class="offer-title">Support Priority</p>
+            <p class="offer-copy">Send feedback directly to the team. High-impact ideas can earn bonus streak points.</p>
+          </article>
+        </div>
+        <p id="welcome-offers-countdown" class="welcome-offers-countdown" aria-live="polite">Please read. Start unlocks in 5s.</p>
+        <button id="welcome-offers-close-btn" class="btn primary" type="button" disabled>Start Now (5s)</button>
+      </div>
+    </section>
+    <section id="support-bonus-modal" class="support-bonus-modal" aria-live="polite" aria-hidden="true">
+      <div class="support-bonus-card glass">
+        <p class="label">Support Bonus Program</p>
+        <h3>Send useful feedback, earn streak rewards</h3>
+        <p id="support-bonus-message" class="substatus">
+          Our team reviews your suggestions and bug reports. High-value feedback can be rewarded with bonus streak points.
+        </p>
+        <article class="support-bonus-panel">
+          <p class="offer-title">How rewards work</p>
+          <p class="offer-copy">Clear reports with exact details and practical ideas have the highest chance of support streak rewards.</p>
+        </article>
+        <article id="support-bonus-apk-panel" class="support-bonus-panel">
+          <p class="offer-title">Get the full app experience</p>
+          <p class="offer-copy">The Android app is faster and smoother than browser mode. Use the Download APK button in Support &amp; Feedback.</p>
+        </article>
+        <button id="support-bonus-close-btn" class="btn primary" type="button">Got it</button>
+      </div>
+    </section>
+    <section id="promoter-welcome-modal" class="promoter-welcome-modal" aria-live="polite" aria-hidden="true">
+      <div class="promoter-welcome-card glass">
+        <p class="label promoter-welcome-kicker">CrashLift Agencies</p>
+        <h3>Welcome to the Promoter Desk</h3>
+        <p id="promoter-welcome-message" class="substatus">
+          You are now active in CrashLift Promoter. Direct referrals earn 2% on every completed deposit, second-level referrals add 1% when the middle user is not a promoter, and ladder rewards pay KES 10 per started KES 100 on a referral's first completed deposit. The ladder counts the first 250 qualified referrals.
+        </p>
+        <div class="promoter-welcome-promo">
+          <span class="promoter-welcome-promo-label">Your Promo Code</span>
+          <strong id="promoter-welcome-code">-</strong>
+        </div>
+        <div class="promoter-welcome-grid">
+          <article>
+            <p class="offer-title">Promoter System</p>
+            <p class="offer-copy">Your account now tracks direct 2%, second-level 1%, and ladder rewards.</p>
+          </article>
+          <article>
+            <p class="offer-title">Referral Coverage</p>
+            <p class="offer-copy">Monitor referred users, completed deposits, and the first 250 qualified referrals in one view.</p>
+          </article>
+          <article>
+            <p class="offer-title">Rewards Pipeline</p>
+            <p class="offer-copy">Promoter rewards credit directly to your balance from completed referral deposits.</p>
+          </article>
+        </div>
+        <button id="promoter-welcome-close-btn" class="btn primary" type="button">Open Promoter Desk</button>
+      </div>
     </section>
     <section id="withdraw-modal" class="withdraw-modal" aria-live="polite" aria-hidden="true">
       <div class="withdraw-modal-card glass">
@@ -137,20 +383,6 @@
         </div>
       </div>
     </section>
-    <section id="app-update-modal" class="app-update-modal" aria-live="polite" aria-hidden="true">
-      <div class="app-update-card glass">
-        <p class="label">App Update Available</p>
-        <h3 id="app-update-title">New version ready</h3>
-        <p id="app-update-version" class="substatus">Version: --</p>
-        <p id="app-update-size" class="substatus">Size: --</p>
-        <p id="app-update-notes" class="tiny">Important fixes and performance improvements are available.</p>
-        <p id="app-update-status" class="substatus">Install now to continue with the best experience.</p>
-        <div class="row app-update-actions">
-          <button id="app-update-later" class="btn ghost" type="button">Later</button>
-          <button id="app-update-now" class="btn accent" type="button">Install Update</button>
-        </div>
-      </div>
-    </section>
     <div class="ticker-strip">
       <div id="multiplier-ticker" class="ticker-track"></div>
     </div>
@@ -168,9 +400,15 @@
           <button id="open-login-btn" class="btn ghost" type="button">Login / Signup</button>
           <p class="tiny account-stat">Cash Balance: <strong id="account-balance">KES 0.00</strong></p>
           <p class="tiny account-stat">Bonus Wallet (Bet Only): <strong id="account-bonus-balance">KES 0.00</strong></p>
+          <p class="tiny account-note">Deposits credit your real wallet after payment confirmation.</p>
+          <div class="row account-deposit-row">
+            <input id="account-deposit-amount" type="number" min="30" step="1" value="30" />
+            <button id="account-deposit-btn" class="btn ghost">Deposit</button>
+          </div>
+          <p id="account-deposit-status" class="substatus">Minimum deposit is KES 30.</p>
           <p class="tiny account-note">Withdrawals go to your account number only.</p>
           <div class="row account-withdraw-row">
-            <input id="account-withdraw-amount" type="number" min="50" step="1" value="100" />
+            <input id="account-withdraw-amount" type="number" min="70" step="1" value="100" />
             <button id="account-withdraw-btn" class="btn ghost">Withdraw</button>
           </div>
           <p id="account-withdraw-status" class="substatus">Withdraw to your registered M-Pesa number.</p>
@@ -184,12 +422,61 @@
           </div>
           <div id="account-activity-list" class="account-activity"></div>
         </section>
+        <section class="accounts-card">
+          <div class="support-requests-head">
+            <p class="label accounts-activity-label">Withdrawal Timeline</p>
+            <div class="support-requests-actions">
+              <button id="withdrawals-refresh-btn" class="btn ghost" type="button">Refresh</button>
+            </div>
+          </div>
+          <div id="account-withdrawals-list" class="account-activity"></div>
+        </section>
+        <section class="accounts-card">
+          <p class="label accounts-activity-label">Security</p>
+          <div class="row growth-inline growth-inline-form">
+            <input id="change-password-current" type="password" minlength="6" placeholder="Current password" autocomplete="current-password" />
+          </div>
+          <div class="row growth-inline growth-inline-form">
+            <input id="change-password-next" type="password" minlength="6" placeholder="New password (6+ chars)" autocomplete="new-password" />
+          </div>
+          <div class="row growth-inline growth-inline-form">
+            <input id="change-password-confirm" type="password" minlength="6" placeholder="Confirm new password" autocomplete="new-password" />
+          </div>
+          <div class="row growth-inline growth-inline-single">
+            <button id="change-password-btn" class="btn ghost" type="button">Change Password</button>
+          </div>
+          <p id="change-password-status" class="substatus">Use a strong password with 6 or more characters.</p>
+        </section>
         <section class="growth-panel accounts-card">
           <p class="label">Growth Hub</p>
           <p class="tiny account-stat">Points: <strong id="growth-points">0</strong> · Streak: <strong id="growth-streak">0</strong> day(s)</p>
           <p class="tiny account-stat">Your Code: <strong id="growth-referral-code">-</strong></p>
           <p class="tiny account-stat">Referral Link: <strong id="growth-referral-link">-</strong></p>
           <p class="tiny account-stat">Referrals: <strong id="growth-referrals">0</strong></p>
+          <section id="growth-promoter-card" class="promoter-card" hidden>
+            <p class="label">Promoter Profile</p>
+            <p class="tiny account-stat">Status: <strong id="growth-promoter-status">Promoter active</strong></p>
+            <p class="tiny account-stat">System: <strong id="growth-promoter-tier">Direct 2% / second-level +1%</strong></p>
+            <p class="tiny account-stat">Promo code: <strong id="growth-promoter-code">-</strong></p>
+            <p class="tiny account-stat">Referrals: <strong id="growth-promoter-referrals">0</strong></p>
+            <p class="tiny account-stat">Qualified: <strong id="growth-promoter-qualified">0</strong></p>
+            <p class="tiny account-stat">Qualified rewards: <strong id="growth-promoter-rewarded">0</strong></p>
+            <p class="tiny account-stat">Rewards earned: <strong id="growth-promoter-earned">KES 0.00</strong></p>
+            <p class="tiny account-stat">Qualified ladder: <strong id="growth-promoter-count">0 / 250</strong></p>
+            <div class="tiny account-stat account-stat-stack">
+              <span>Program:</span>
+              <strong id="growth-promoter-program">--</strong>
+            </div>
+            <p class="tiny account-stat">Claimable now: <strong id="growth-promoter-claimable">KES 0.00</strong></p>
+            <p class="tiny account-stat">Pending review: <strong id="growth-promoter-pending">KES 0.00</strong></p>
+            <p id="growth-promoter-hint" class="tiny promoter-hint">Promoter tools sync automatically.</p>
+            <div class="row growth-inline growth-inline-single">
+              <button id="growth-promoter-claim-btn" class="btn accent" type="button">Claim Promoter Rewards</button>
+            </div>
+            <p id="growth-promoter-claim-status" class="substatus">Promoter claims are paid to your cash balance once eligible.</p>
+            <p class="label accounts-activity-label promoter-history-label">Promoter Reward Activity</p>
+            <div id="growth-promoter-history" class="account-activity"></div>
+          </section>
           <div class="row growth-inline growth-inline-buttons">
             <button id="growth-copy-code-btn" class="btn ghost" type="button">Copy Code</button>
             <button id="growth-copy-link-btn" class="btn ghost" type="button">Copy Link</button>
@@ -204,16 +491,19 @@
             <button id="growth-claim-btn" class="btn primary" type="button">Claim Daily Reward</button>
           </div>
           <div class="row growth-inline growth-inline-form">
-            <input id="growth-redeem-points" type="number" min="50" step="1" placeholder="Points to redeem" />
-            <button id="growth-redeem-btn" class="btn ghost" type="button">Redeem Points</button>
+              <input id="growth-redeem-points" type="number" min="50" step="1" placeholder="Points to move to Bonus Wallet" />
+              <button id="growth-redeem-btn" class="btn ghost" type="button">Withdraw to Bonus Wallet</button>
           </div>
           <p id="growth-redeem-hint" class="tiny">Redeem 5 points = KES 1. Invite a friend: when they make their first valid deposit, you get 12 points and they get 8 points.</p>
           <p id="growth-status" class="substatus">Login to activate growth rewards.</p>
+          <p class="label accounts-activity-label">Referral Details</p>
+          <div id="growth-referrals-list" class="account-activity"></div>
           <p class="label accounts-activity-label">Referral Deposit Bonus</p>
           <p class="tiny account-stat">Bonus Wallet: <strong id="growth-bonus-pending">KES 0.00</strong></p>
+          <p class="tiny account-stat">Locked Bonus: <strong id="growth-bonus-locked">KES 0.00</strong></p>
           <p class="tiny account-stat">Rollover Remaining: <strong id="growth-bonus-rollover">KES 0.00</strong></p>
           <button id="growth-bonus-claim-btn" class="btn accent" type="button" disabled>Claim Referral Bonus</button>
-          <p id="growth-bonus-status" class="substatus">Referral bonuses are claimable and stay in Bonus Wallet (bet-only) until rollover unlock.</p>
+          <p id="growth-bonus-status" class="substatus">Referral bonuses are claimable and stay locked until the referred deposit is wagered.</p>
           <div id="growth-bonus-history" class="account-activity"></div>
           <p class="label accounts-activity-label">Missions</p>
           <ul class="growth-missions">
@@ -244,6 +534,44 @@
         <div id="notifications-list" class="account-activity"></div>
       </aside>
       <button id="notifications-overlay" class="accounts-overlay" type="button" aria-label="Close notifications panel"></button>
+      <aside id="streak-panel" class="streak-panel glass">
+        <div class="accounts-head">
+          <p class="label">Streak Center</p>
+          <div class="row notifications-actions">
+            <button id="streak-back-btn" class="btn ghost logout-btn notif-mark-all-btn" type="button">Back</button>
+          </div>
+        </div>
+        <p class="tiny">Current streak: <strong id="streak-days">0</strong> day(s)</p>
+        <p class="tiny">Streak points: <strong id="streak-points">0</strong></p>
+        <p class="tiny">Bonus wallet: <strong id="streak-bonus-wallet">KES 0.00</strong></p>
+        <p class="tiny">Bonus rollover: <strong id="streak-bonus-rollover">KES 0.00</strong></p>
+        <section id="streak-premium" class="streak-premium" hidden>
+          <div class="streak-premium-head">
+            <p class="streak-premium-kicker">Momentum Meter</p>
+            <p id="streak-premium-tier" class="streak-premium-tier">Starter</p>
+          </div>
+          <div class="streak-progress-track" role="progressbar" aria-label="Streak progress">
+            <span id="streak-premium-fill" class="streak-progress-fill" style="width: 0%"></span>
+          </div>
+          <p id="streak-premium-next" class="tiny streak-premium-next">Build a streak to unlock tier boosts.</p>
+          <div class="streak-milestones" id="streak-milestones">
+            <span data-streak-step="3">3d</span>
+            <span data-streak-step="7">7d</span>
+            <span data-streak-step="14">14d</span>
+            <span data-streak-step="30">30d</span>
+          </div>
+        </section>
+        <div class="row">
+          <button id="streak-claim-btn" class="btn primary" type="button">Claim Daily Streak</button>
+        </div>
+        <div class="row">
+          <input id="streak-redeem-points" type="number" min="50" step="1" placeholder="Points to move to Bonus Wallet" />
+          <button id="streak-redeem-btn" class="btn accent" type="button">Withdraw to Bonus Wallet</button>
+        </div>
+        <p class="tiny">All streak redemptions are credited to Bonus Wallet only (bet-only), not cash balance.</p>
+        <p id="streak-status" class="substatus">Keep your streak active daily to grow points.</p>
+      </aside>
+      <button id="streak-overlay" class="accounts-overlay" type="button" aria-label="Close streak panel"></button>
       <header class="top-bar glass">
         <div>
           <p class="eyebrow">Strategy Flight Console</p>
@@ -272,8 +600,20 @@
             aria-label="Open account panel"
           >
             <span class="accounts-toggle-icon" aria-hidden="true"></span>
-            <span class="accounts-toggle-text quick-label">Acct</span>
+            <span class="accounts-toggle-text quick-label">Account</span>
             <span id="accounts-bonus-dot" class="accounts-bonus-dot" aria-hidden="true" hidden></span>
+          </button>
+          <button
+            id="streak-toggle"
+            class="streak-toggle btn ghost"
+            type="button"
+            aria-controls="streak-panel"
+            aria-expanded="false"
+            aria-label="Open streak center"
+          >
+            <span class="quick-icon quick-icon-streak" aria-hidden="true"></span>
+            <span class="quick-label">Streak</span>
+            <span id="streak-unread" class="notifications-unread" hidden>0</span>
           </button>
           <button
             id="notifications-toggle"
@@ -284,12 +624,12 @@
             aria-label="Open notifications"
           >
             <span class="quick-icon quick-icon-notice" aria-hidden="true"></span>
-            <span class="quick-label">Notices</span>
+            <span class="quick-label">Notifications</span>
             <span id="notifications-unread" class="notifications-unread" hidden>0</span>
           </button>
           <button id="music-toggle" class="music-toggle btn ghost" type="button" aria-pressed="false">
             <span class="quick-icon quick-icon-sound" aria-hidden="true"></span>
-            <span id="music-toggle-label" class="quick-label">Sound On</span>
+            <span id="music-toggle-label" class="quick-label">Sound</span>
           </button>
         </div>
       </header>
@@ -309,13 +649,14 @@
                 </div>
                 <button id="account-restriction-report-btn" class="btn ghost" type="button">Report Issue</button>
               </section>
+              <div id="mobile-wallet-summary-slot" class="mobile-wallet-summary-slot" aria-hidden="true"></div>
               <div id="center-wait" class="center-wait">Starts in 8.0s</div>
               <div id="multiplier" class="multiplier">1.00x</div>
               <p id="message" class="message">Place bets before round starts.</p>
               <section id="strategy-strip" class="strategy-strip" aria-live="polite">
                 <p class="strategy-kicker">Decision Lens</p>
                 <p class="strategy-line">Cap reference: <strong id="strategy-target">--</strong></p>
-                <p id="strategy-adjustment" class="strategy-adjustment">Cap can tighten during live risk control. Plan exits early.</p>
+                <p id="strategy-adjustment" class="strategy-adjustment">Decision Lens: Limited time.</p>
               </section>
               <div class="viewer-pill">
                 <span class="avatars" aria-hidden="true">
@@ -327,24 +668,28 @@
               </div>
             </section>
 
-            <section class="crash-strip glass">
-              <div class="crash-strip-head">
-                <p class="label">Recent Crash History</p>
-                <span id="history-text" class="tiny">Recent: none</span>
-              </div>
-              <div id="crash-list" class="chips"></div>
-            </section>
+            <div id="mobile-wallet-slot" class="mobile-wallet-slot"></div>
 
             <section id="bets-row" class="bets-row">
               <section class="glass card bet-card" data-slot="0">
             <p class="label">Entry A</p>
-            <div class="row">
-              <input id="bet-amount-0" type="number" min="1" max="20000" step="1" value="20" />
-              <button class="btn ghost" data-set="10" data-slot="0">+10</button>
-              <button class="btn ghost" data-set="20" data-slot="0">+20</button>
-              <button class="btn ghost" data-set="50" data-slot="0">+50</button>
-              <button class="btn ghost" data-set="100" data-slot="0">+100</button>
-              <button class="btn ghost" data-set="200" data-slot="0">+200</button>
+            <div class="row amount-row">
+              <input id="bet-amount-0" type="number" min="5" max="20000" step="1" value="20" />
+              <div class="quick-amounts">
+                <button class="btn ghost" data-set="10" data-slot="0">+10</button>
+                <button class="btn ghost" data-set="20" data-slot="0">+20</button>
+                <button class="btn ghost" data-set="50" data-slot="0">+50</button>
+                <button class="btn ghost" data-set="100" data-slot="0">+100</button>
+                <button class="btn ghost" data-set="200" data-slot="0">+200</button>
+              </div>
+            </div>
+            <div class="row source-row" id="bet-source-row-0" hidden>
+              <span class="source-label">Use</span>
+              <div class="source-toggle" role="radiogroup" aria-label="Entry A wallet source">
+                <label><input id="bet-source-cash-0" type="radio" name="bet-source-0" value="cash" checked /> Cash</label>
+                <label><input id="bet-source-bonus-0" type="radio" name="bet-source-0" value="bonus" /> Bonus</label>
+              </div>
+              <p id="bet-source-hint-0" class="tiny source-hint">Choose cash or bonus balance.</p>
             </div>
             <div class="row toggles-row">
               <label><input id="auto-bet-0" type="checkbox" /> Auto Bet</label>
@@ -362,13 +707,23 @@
 
             <section class="glass card bet-card" data-slot="1">
             <p class="label">Entry B</p>
-            <div class="row">
-              <input id="bet-amount-1" type="number" min="1" max="20000" step="1" value="20" />
-              <button class="btn ghost" data-set="10" data-slot="1">+10</button>
-              <button class="btn ghost" data-set="20" data-slot="1">+20</button>
-              <button class="btn ghost" data-set="50" data-slot="1">+50</button>
-              <button class="btn ghost" data-set="100" data-slot="1">+100</button>
-              <button class="btn ghost" data-set="200" data-slot="1">+200</button>
+            <div class="row amount-row">
+              <input id="bet-amount-1" type="number" min="5" max="20000" step="1" value="20" />
+              <div class="quick-amounts">
+                <button class="btn ghost" data-set="10" data-slot="1">+10</button>
+                <button class="btn ghost" data-set="20" data-slot="1">+20</button>
+                <button class="btn ghost" data-set="50" data-slot="1">+50</button>
+                <button class="btn ghost" data-set="100" data-slot="1">+100</button>
+                <button class="btn ghost" data-set="200" data-slot="1">+200</button>
+              </div>
+            </div>
+            <div class="row source-row" id="bet-source-row-1" hidden>
+              <span class="source-label">Use</span>
+              <div class="source-toggle" role="radiogroup" aria-label="Entry B wallet source">
+                <label><input id="bet-source-cash-1" type="radio" name="bet-source-1" value="cash" checked /> Cash</label>
+                <label><input id="bet-source-bonus-1" type="radio" name="bet-source-1" value="bonus" /> Bonus</label>
+              </div>
+              <p id="bet-source-hint-1" class="tiny source-hint">Choose cash or bonus balance.</p>
             </div>
             <div class="row toggles-row">
               <label><input id="auto-bet-1" type="checkbox" /> Auto Bet</label>
@@ -394,9 +749,11 @@
               </div>
               <p class="label">Cash Balance</p>
               <p id="balance" class="balance hero-balance">KES 100,000.00</p>
-              <div class="wallet-balance-breakdown">
-                <p class="tiny">Real balance: <strong id="wallet-real-balance">KES 0.00</strong></p>
-                <p class="tiny">Bonus balance (bet only): <strong id="wallet-bonus-balance">KES 0.00</strong></p>
+              <div id="wallet-balance-breakdown" class="wallet-balance-breakdown">
+                <p class="wallet-balance-kicker">BALANCE</p>
+                <p class="wallet-balance-main"><strong id="wallet-real-balance">KES 0.00</strong></p>
+                <p class="wallet-balance-line"><span>Bonus:</span> <strong id="wallet-bonus-balance">KES 0.00</strong></p>
+                <p class="wallet-balance-line"><span>Locked:</span> <strong id="wallet-locked-balance">KES 0.00</strong></p>
               </div>
               <button
                 id="mobile-balance-toggle"
@@ -416,15 +773,27 @@
                 Withdraw
               </button>
               <div class="row deposit-row">
-                <input id="deposit-amount" type="number" min="50" step="1" value="50" />
+                <input id="deposit-amount" type="number" min="30" step="1" value="30" />
                 <button id="deposit-btn" class="btn ghost">Deposit</button>
               </div>
-              <p id="deposit-status" class="substatus">Minimum deposit is KES 50.</p>
+              <p id="deposit-status" class="substatus">Minimum deposit is KES 30.</p>
               <div class="row withdraw-row">
-                <input id="withdraw-amount" type="number" min="50" step="1" value="100" />
+                <input id="withdraw-amount" type="number" min="70" step="1" value="100" />
                 <button id="withdraw-btn" class="btn ghost">Withdraw to M-Pesa</button>
               </div>
-              <p id="withdraw-status" class="substatus">Minimum withdrawal is KES 50. Sent to your account number.</p>
+              <p id="withdraw-status" class="substatus">Minimum withdrawal is KES 70. Sent to your account number.</p>
+            </section>
+            <section id="wallet-referral-panel" class="info-card glass wallet-referral-panel">
+              <p class="label">Referral</p>
+              <p class="tiny">Code: <strong id="wallet-referral-code">-</strong></p>
+              <p class="tiny">Link: <strong id="wallet-referral-link">-</strong></p>
+              <p class="tiny">Referrals: <strong id="wallet-referral-count">0</strong></p>
+              <div class="row growth-inline growth-inline-buttons">
+                <button id="wallet-referral-copy-code-btn" class="btn ghost" type="button">Copy Code</button>
+                <button id="wallet-referral-copy-link-btn" class="btn ghost" type="button">Copy Link</button>
+                <button id="wallet-referral-share-btn" class="btn ghost" type="button">Share</button>
+              </div>
+              <p id="wallet-referral-status" class="substatus">Login to activate your referral tools.</p>
             </section>
 
             <section class="info-grid">
@@ -444,9 +813,15 @@
               <section class="info-card glass">
                 <p class="label">Support &amp; Feedback</p>
                 <div class="install-app-cta">
-                  <p class="tiny install-app-copy">Get the Android app for faster performance and a smoother full experience.</p>
-                  <a id="download-apk-link" class="btn ghost download-apk-link" href="/downloads/crashlift-latest.apk" download hidden>Download APK</a>
+                  <p class="tiny install-app-copy" data-nosnippet>Use the CrashLift app for faster loading and a smoother session.</p>
+                  <a id="download-apk-link" class="btn ghost download-apk-link" href="/downloads/crashlift-latest.apk" download hidden>Get CrashLift App</a>
                   <p id="install-app-status" class="substatus">Use the APK to install the app on Android.</p>
+                </div>
+                <div class="feedback-reward-highlight">
+                  <p class="feedback-reward-title">Support Bonus Program</p>
+                  <p class="feedback-reward-copy">
+                    Share clear bug reports or smart improvement ideas. Valuable feedback can be rewarded with extra streak points by support.
+                  </p>
                 </div>
                 <div class="row feedback-row">
                   <select id="feedback-type">
@@ -457,15 +832,20 @@
                     <option value="gameplay">Gameplay Suggestion</option>
                   </select>
                   <input id="feedback-contact" type="tel" placeholder="Phone (optional)" />
+                  <div class="feedback-attach-row">
+                    <input id="feedback-screenshot" type="file" accept="image/*,video/*" />
+                    <button id="feedback-screenshot-clear-btn" class="btn ghost" type="button">Remove Attachment</button>
+                  </div>
+                  <div id="feedback-screenshot-preview" class="feedback-screenshot-preview" hidden></div>
                   <textarea
                     id="feedback-message"
                     rows="3"
                     maxlength="700"
-                    placeholder="Describe your issue or suggestion. The support team will review it."
+                    placeholder="Share an issue or idea. Helpful suggestions can be rewarded with streak points after team review."
                   ></textarea>
                   <button id="feedback-send-btn" class="btn ghost" type="button">Send to Support</button>
                 </div>
-                <p id="feedback-status" class="substatus">Share what happened and track updates below.</p>
+                <p id="feedback-status" class="substatus">Share detailed feedback. Valuable insights may earn support bonus points.</p>
                 <div class="support-requests-head">
                   <p class="label">My Support Requests</p>
                   <div class="support-requests-actions">
@@ -505,9 +885,31 @@
           </section>
         </aside>
       </main>
+      <section class="seo-links" aria-label="Quick links">
+        <a class="seo-link-item" href="#login-portal">
+          <span class="seo-link-title">Login Register</span>
+          <span class="seo-link-copy">Sign in or create your CrashLift account.</span>
+        </a>
+        <a class="seo-link-item" href="#bets-row">
+          <span class="seo-link-title">Live Entries</span>
+          <span class="seo-link-copy">Queue Entry A/B and manage auto cashout.</span>
+        </a>
+        <a class="seo-link-item" href="#wallet-panel">
+          <span class="seo-link-title">Deposit & Withdraw</span>
+          <span class="seo-link-copy">Top up or withdraw from your KES wallet.</span>
+        </a>
+        <a class="seo-link-item" href="#wallet-referral-panel">
+          <span class="seo-link-title">Referral Hub</span>
+          <span class="seo-link-copy">Copy link/code and track referral growth.</span>
+        </a>
+        <a class="seo-link-item" href="#feedback-send-btn">
+          <span class="seo-link-title">Support Center</span>
+          <span class="seo-link-copy">Send issues, ideas, and feedback to support.</span>
+        </a>
+      </section>
       <button id="mobile-balance-overlay" class="mobile-balance-overlay" type="button" aria-label="Close balance panel"></button>
     </div>
 
-    <script src="script.js?v=20260227o"></script>
+    <script src="script.js?v=20260508a"></script>
   </body>
 </html>

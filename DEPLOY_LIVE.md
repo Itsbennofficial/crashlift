@@ -4,8 +4,7 @@ This setup gives you:
 - public game at `https://DOMAIN`
 - private admin at `https://admin.DOMAIN` (locked to your IP)
 
-Your current detected public IP was:
-- `154.159.252.178`
+Set `ADMIN_IP_ALLOWLIST` to your own public IP or CIDR before going live.
 
 ## 1. Recommended hosting/domain
 - VPS: Hetzner CX22, DigitalOcean Basic, or Contabo VPS S
@@ -39,9 +38,9 @@ sudo mysql -e "GRANT ALL PRIVILEGES ON aviator_db.* TO 'aviator_app'@'localhost'
 
 ## 4. App environment
 ```bash
-cp .env.production.example .env.production
+sudo cp .env.production.example /etc/crashlift.env
 # edit and set strong secrets/passwords
-nano .env.production
+sudo nano /etc/crashlift.env
 ```
 
 Minimum fields to change:
@@ -50,6 +49,9 @@ Minimum fields to change:
 - `ADMIN_PASSWORD`
 - `DB_PASSWORD`
 - `ADMIN_IP_ALLOWLIST` (keep as your IP or CIDR)
+- `INTASEND_PUBLISHABLE_KEY`
+- `INTASEND_SECRET_KEY`
+- `INTASEND_WALLET_ID`
 
 ## 5. systemd service
 ```bash

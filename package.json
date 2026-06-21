@@ -1,8 +1,12 @@
 {
-  "name": "avix",
+  "name": "crashlift",
   "version": "1.0.0",
-  "description": "",
+  "description": "CrashLift is a provably fair crash gaming platform with admin controls, investor workflows, wallet accounting, and mobile deployment support.",
   "main": "server.js",
+  "repository": {
+    "type": "git",
+    "url": "git@github.com:Itsbennofficial/crashlift.git"
+  },
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "bash -lc 'if ss -ltn | grep -q \"*:8080\"; then echo \"CrashLift is already running on port 8080 (likely crashlift-app.service).\"; echo \"Use: systemctl --user status crashlift-app.service\"; exit 0; fi; node server.js'",
@@ -12,15 +16,21 @@
     "mobile:sync": "npm run mobile:prepare && npx cap sync android",
     "mobile:open": "npx cap open android",
     "mobile:build:apk": "bash scripts/build-android-artifacts.sh apk",
-    "mobile:build:aab": "bash scripts/build-android-artifacts.sh aab"
+    "mobile:build:aab": "bash scripts/build-android-artifacts.sh aab",
+    "db:backup": "bash scripts/db-backup.sh",
+    "db:restore": "bash scripts/db-restore.sh",
+    "db:reconcile:bonus": "bash scripts/reconcile-bonus-accounting.sh --dry-run"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "dependencies": {
     "@capacitor/app": "^7.1.2",
+    "@capacitor/local-notifications": "^7.0.5",
     "bcryptjs": "^3.0.3",
+    "busboy": "^1.6.0",
     "jsonwebtoken": "^9.0.3",
+    "jspdf": "^2.5.2",
     "mysql2": "^3.17.1"
   },
   "devDependencies": {

@@ -4,6 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>CrashLift Control Desk</title>
+    <link rel="icon" type="image/svg+xml" href="assets/icons/crashlift-logo.svg?v=20260302b" />
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/crashlift-logo.png?v=20260302b" />
+    <link rel="shortcut icon" href="assets/icons/crashlift-logo.png?v=20260302b" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -198,6 +201,12 @@
         border-color: #279eff;
         background: linear-gradient(180deg, #33a9ff, #1f7dff);
         color: #fff;
+      }
+
+      .btn.btn-slim {
+        min-height: 30px;
+        padding: 4px 8px;
+        font-size: 0.74rem;
       }
 
       .risk-actions .danger {
@@ -644,6 +653,29 @@
         color: #9eb4d3;
       }
 
+      .feedback-attachment {
+        margin-top: 6px;
+        display: inline-grid;
+        gap: 6px;
+        text-decoration: none;
+        color: #8ad9ff;
+        font-size: 0.75rem;
+      }
+
+      .feedback-attachment:hover {
+        text-decoration: underline;
+      }
+
+      .feedback-attachment-thumb {
+        width: min(220px, 100%);
+        max-height: 132px;
+        object-fit: cover;
+        display: block;
+        background: rgba(8, 20, 38, 0.75);
+        border-radius: 8px;
+        border: 1px solid rgba(137, 181, 245, 0.36);
+      }
+
       .feedback-actions {
         display: inline-flex;
         align-items: center;
@@ -816,13 +848,13 @@
   </head>
   <body>
     <section id="admin-auth-overlay" class="admin-auth-overlay" aria-live="polite" aria-hidden="true">
-      <form id="admin-auth-form" class="panel admin-auth-card">
+      <form id="admin-auth-form" class="panel admin-auth-card" autocomplete="off">
         <p class="head-kicker">restricted console</p>
         <h2 class="admin-auth-title">Admin Sign In</h2>
         <p id="admin-auth-status" class="subline">Enter admin username and password to unlock this portal.</p>
-        <input id="admin-auth-username" class="field" type="text" autocomplete="username" placeholder="Admin username" />
+        <input id="admin-auth-username" class="field" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="Admin username" />
         <div class="admin-auth-password-row">
-          <input id="admin-auth-password" class="field" type="password" autocomplete="current-password" placeholder="Admin password" />
+          <input id="admin-auth-password" class="field" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" placeholder="Admin password" />
           <button id="admin-auth-password-toggle" class="btn admin-auth-toggle" type="button" aria-pressed="false">Show</button>
         </div>
         <div class="risk-actions">
@@ -838,10 +870,10 @@
         </div>
         <div class="header-actions">
           <span id="ops-health" class="health-pill warn">Checking systems...</span>
-          <a class="btn" href="/admin-users.html">User Activity &amp; Ban Desk</a>
+          <a class="btn" href="admin-users.html">User Activity &amp; Ban Desk</a>
           <button id="admin-logout-btn" class="btn" type="button">Sign Out</button>
           <button id="compact-toggle" class="btn" type="button">Compact Mode</button>
-          <a class="btn-back" href="/index.html">Back To Game</a>
+          <a class="btn-back" href="https://crashlift.com/">Back To Game</a>
         </div>
       </header>
 
@@ -874,6 +906,7 @@
               <button class="jump-btn" type="button" data-scroll-target="sec-notifications">Notifications</button>
               <button class="jump-btn" type="button" data-scroll-target="sec-feedback">Feedback</button>
               <button class="jump-btn" type="button" data-scroll-target="sec-audit">Audit Trail</button>
+              <button class="jump-btn" type="button" data-scroll-target="sec-deposits">Deposits</button>
               <button class="jump-btn" type="button" data-scroll-target="sec-risk">Risk Controls</button>
               <button class="jump-btn" type="button" data-scroll-target="sec-stream">Sequence Stream</button>
               <button class="jump-btn" type="button" data-scroll-top="true">Back To Top</button>
@@ -913,6 +946,11 @@
                 <p class="metric-note">Cumulative house result</p>
               </article>
               <article class="metric-card">
+                <p class="metric-label">Profit Protection Peak</p>
+                <p id="m-profit-protection-peak" class="metric-value">-</p>
+                <p class="metric-note">Protected profit threshold (updates live)</p>
+              </article>
+              <article class="metric-card">
                 <p class="metric-label">Realized Margin</p>
                 <p id="m-margin" class="metric-value">-</p>
                 <p class="metric-note">Profit % of total wagered</p>
@@ -936,6 +974,21 @@
                 <p class="metric-label">Free Liquidity</p>
                 <p id="m-liquidity" class="metric-value">-</p>
                 <p class="metric-note">Payout budget before reserve</p>
+              </article>
+              <article class="metric-card">
+                <p class="metric-label">IntaSend Current</p>
+                <p id="m-intasend-current" class="metric-value">-</p>
+                <p class="metric-note">Live settlement wallet current balance</p>
+              </article>
+              <article class="metric-card">
+                <p class="metric-label">IntaSend Available</p>
+                <p id="m-intasend-available" class="metric-value">-</p>
+                <p class="metric-note">Live settlement wallet available balance</p>
+              </article>
+              <article class="metric-card">
+                <p class="metric-label">IntaSend Wallet</p>
+                <p id="m-intasend-wallet" class="metric-value">-</p>
+                <p class="metric-note">Wallet id, currency, and payout state</p>
               </article>
               <article class="metric-card">
                 <p class="metric-label">Live Round</p>
@@ -1138,43 +1191,76 @@
                 <tbody id="registered-users-table-body"></tbody>
               </table>
             </div>
+
+            <div class="stream-head u-mt-12">
+              <p class="label">Support Rewards Desk</p>
+            </div>
+            <div class="risk-row u-mt-8">
+              <input id="growth-gift-target" class="field" type="text" placeholder="User phone or user ID" />
+              <input id="growth-gift-points" class="field" type="number" min="1" step="1" placeholder="Streak points" />
+              <button id="growth-gift-btn" class="btn primary" type="button">Gift Streak Points</button>
+            </div>
+            <div class="risk-row risk-row-single u-mt-8">
+              <input id="growth-gift-note" class="field" type="text" maxlength="200" placeholder="Optional message shown to user" />
+            </div>
+            <p id="growth-gift-status" class="subline">Support reward tools idle.</p>
+
+            <div class="stream-head u-mt-12">
+              <p class="label">Wallet Credit Desk</p>
+            </div>
+            <div class="risk-row u-mt-8">
+              <input id="manual-credit-target" class="field" type="text" placeholder="User phone or user ID" />
+              <input id="manual-credit-amount" class="field" type="number" min="0.01" step="0.01" placeholder="Credit amount KES" />
+              <input id="manual-credit-password" class="field" type="password" placeholder="Admin password" />
+            </div>
+            <div class="risk-row risk-row-single u-mt-8">
+              <input id="manual-credit-note" class="field" type="text" maxlength="220" placeholder="Reason shown in ledger/audit trail" />
+            </div>
+            <div class="risk-actions u-mt-8">
+              <button id="manual-credit-btn" class="btn primary" type="button">Credit Cash Wallet</button>
+            </div>
+            <p id="manual-credit-status" class="subline">Manual wallet credit idle.</p>
+
+            <div class="stream-head u-mt-12">
+              <p class="label">Promoter Management</p>
+            </div>
+            <div class="risk-row u-mt-8">
+              <input id="promoter-target" class="field" type="text" placeholder="User phone or user ID" />
+              <input id="promoter-code" class="field" type="text" maxlength="24" placeholder="Promo code (e.g. LIFTPRO)" />
+              <button id="promoter-enable-btn" class="btn primary" type="button">Enable Promoter</button>
+              <button id="promoter-disable-btn" class="btn danger" type="button">Disable Promoter</button>
+            </div>
+            <p id="promoter-status" class="subline">Promoter management idle.</p>
+
+            <div class="stream-head u-mt-12">
+              <p class="label">Active Promoters</p>
+              <span id="promoter-list-sync" class="stream-count">Loading...</span>
+            </div>
+            <p id="promoter-list-status" class="subline">Loading promoter roster...</p>
+            <div class="table-wrap u-mt-8">
+              <table class="registered-users-table">
+                <thead>
+                  <tr>
+                    <th>User ID</th>
+                    <th>Phone</th>
+                    <th>Promo Code</th>
+                    <th>Tier</th>
+                    <th>Referrals</th>
+                    <th>Qualified</th>
+                    <th>Rewarded</th>
+                    <th>Activated</th>
+                  </tr>
+                </thead>
+                <tbody id="promoter-list-body"></tbody>
+              </table>
+            </div>
           </section>
 
           <section id="sec-owner" class="panel">
             <p class="label">Owner Income</p>
             <div class="admin-tabs u-mt-10">
-              <button id="owner-tab-withdraw" class="admin-tab active" type="button">Combined Withdraw</button>
+              <button id="owner-tab-withdrawals" class="admin-tab active" type="button">Withdrawal Queue</button>
               <button id="owner-tab-sweeps" class="admin-tab" type="button">Sweeps History</button>
-            </div>
-
-            <div id="owner-panel-withdraw" class="tab-panel active u-mt-10">
-              <p class="label">Combined Wallet Withdraw</p>
-              <p class="subline">Combined available: <strong id="combined-withdraw-balance">KES 0.00</strong></p>
-              <p class="subline">Owner: <strong id="owner-withdraw-balance">KES 0.00</strong> | Bonus wallet: <strong id="bonus-wallet-balance-inline">KES 0.00</strong></p>
-              <p class="subline">Destination (locked): <strong id="combined-withdraw-destination">0701577917</strong></p>
-              <div class="risk-row risk-row-single u-mt-8">
-                <input
-                  id="combined-withdraw-password"
-                  class="field"
-                  type="password"
-                  autocomplete="current-password"
-                  placeholder="Re-enter admin password to confirm withdrawal"
-                />
-              </div>
-              <div class="risk-row risk-row-single u-mt-8">
-                <input
-                  id="combined-withdraw-amount"
-                  class="field"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="Amount KES (leave blank for full balance)"
-                />
-              </div>
-              <div class="risk-actions u-mt-8">
-                <button id="combined-withdraw-btn" class="primary" type="button">Withdraw to M-Pesa Number</button>
-              </div>
-              <p id="combined-withdraw-status" class="subline">Combined wallet idle.</p>
             </div>
 
             <div id="owner-panel-sweeps" class="tab-panel u-mt-10">
@@ -1183,6 +1269,96 @@
                 <span id="owner-sweeps-sync" class="stream-count">Loading...</span>
               </div>
               <ul id="owner-sweeps-list" class="next-list owner-sweeps-list"></ul>
+            </div>
+
+            <div id="owner-panel-withdrawals" class="tab-panel active u-mt-10">
+              <div class="stream-head">
+                <p class="label">Withdrawal Queue</p>
+                <span id="withdraw-queue-sync" class="stream-count">Loading...</span>
+              </div>
+              <p id="withdraw-auto-reversal-state" class="subline">
+                Auto-reversal: <strong class="bad">OFF</strong> (manual refund only) • Default view: full history
+              </p>
+              <div class="risk-row u-mt-8">
+                <select id="withdraw-queue-filter" class="field">
+                  <option value="all">All</option>
+                  <option value="queued">Queued</option>
+                  <option value="sent">Sent</option>
+                  <option value="failed">Failed</option>
+                </select>
+                <input id="withdraw-queue-phone" class="field" type="text" placeholder="Filter by phone" />
+                <input id="withdraw-queue-password" class="field" type="password" placeholder="Admin password for actions" />
+              </div>
+              <div class="risk-row u-mt-8">
+                <input id="withdraw-queue-reason" class="field" type="text" maxlength="255" placeholder="Reason (required for failed+refund bulk)" />
+                <button id="withdraw-queue-mark-visible-sent" class="btn" type="button">Mark Visible Sent</button>
+                <button id="withdraw-queue-mark-visible-failed" class="btn" type="button">Mark Visible Failed + Refund</button>
+              </div>
+              <div class="risk-row u-mt-8">
+                <button id="withdraw-queue-export-csv" class="btn" type="button">Export CSV</button>
+                <button id="withdraw-queue-refresh" class="btn" type="button">Refresh Queue</button>
+              </div>
+              <p id="withdraw-queue-status" class="subline">Queue idle.</p>
+              <p id="reconciliation-status" class="subline">Reconciliation idle.</p>
+              <div class="registered-users-table-wrap u-mt-10">
+                <table class="registered-users-table">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Phone</th>
+                      <th>Status</th>
+                      <th>Created</th>
+                      <th>Gross</th>
+                      <th>Receive</th>
+                      <th>Tax</th>
+                      <th>Transfer</th>
+                      <th>Reference / Reason</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="withdraw-queue-table-body"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <section id="sec-deposits" class="panel">
+            <div class="stream-head">
+              <h2 class="section-title">Deposit History</h2>
+              <span id="deposit-history-sync" class="stream-count">Loading...</span>
+            </div>
+            <div class="risk-row u-mt-8">
+              <select id="deposit-history-filter" class="field">
+                <option value="all">All</option>
+                <option value="pending">Pending</option>
+                <option value="completed">Completed</option>
+                <option value="failed">Failed</option>
+              </select>
+              <input id="deposit-history-phone" class="field" type="text" placeholder="Filter by phone" />
+              <input id="deposit-history-password" class="field" type="password" placeholder="Admin password for actions" />
+            </div>
+            <div class="risk-row u-mt-8">
+              <input id="deposit-history-reason" class="field" type="text" maxlength="255" placeholder="Reason or note for manual complete/cancel" />
+              <button id="deposit-history-refresh" class="btn" type="button">Refresh Deposits</button>
+            </div>
+            <p id="deposit-history-status" class="subline">Deposit history idle.</p>
+            <div class="registered-users-table-wrap u-mt-10">
+              <table class="registered-users-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Phone</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th>Amount</th>
+                    <th>Paid</th>
+                    <th>Provider Status</th>
+                    <th>Merchant / Tracking</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="deposit-history-table-body"></tbody>
+              </table>
             </div>
           </section>
 
@@ -1232,6 +1408,12 @@
               <h2 class="section-title">Customer Messages</h2>
               <span id="feedback-sync" class="stream-count">Loading...</span>
             </div>
+            <div class="risk-row risk-row-single u-mt-8">
+              <p class="subline">
+                Tip: Reward valuable feedback with streak points from <strong>Support Rewards Desk</strong>.
+              </p>
+              <button class="btn" type="button" data-scroll-target="sec-growth">Open Support Rewards Desk</button>
+            </div>
             <div class="risk-actions u-mt-8">
               <select id="feedback-filter" class="field field-compact">
                 <option value="new">New</option>
@@ -1262,11 +1444,49 @@
               <input id="risk-liquidity-floor" type="number" step="1" min="0" placeholder="Liquidity floor KES" />
               <input id="risk-daily-loss-cap" type="number" step="1" min="0" placeholder="Daily max loss cap KES" />
             </div>
+            <div class="risk-row u-mt-8">
+              <label class="field" for="risk-owner-sweep-paused">
+                <input id="risk-owner-sweep-paused" type="checkbox" />
+                Pause 6% owner sweeps
+              </label>
+            </div>
+            <div class="risk-row u-mt-8">
+              <input id="risk-promoter-first-rate" type="number" step="0.01" min="0" max="35" placeholder="Promoter first rate %" />
+              <input id="risk-promoter-standard-rate" type="number" step="0.01" min="0" max="35" placeholder="Promoter standard rate %" />
+              <input id="risk-promoter-top-rate" type="number" step="0.01" min="0" max="35" placeholder="Promoter top rate %" />
+            </div>
+            <div class="risk-row u-mt-8">
+              <input id="risk-promoter-first-max" type="number" step="1" min="1" max="50" placeholder="First-rate deposits/user" />
+              <input id="risk-promoter-claim-min" type="number" step="0.5" min="0" placeholder="Promoter claim min KES" />
+              <label class="field" for="risk-promoter-auto-tier">
+                <input id="risk-promoter-auto-tier" type="checkbox" />
+                Auto top-tier upgrades
+              </label>
+            </div>
+            <div class="risk-row u-mt-8">
+              <input id="risk-promoter-top-referrals" type="number" step="1" min="1" placeholder="Top tier min depositors (30d)" />
+              <input id="risk-promoter-top-volume" type="number" step="10" min="0" placeholder="Top tier min volume KES (30d)" />
+              <input id="risk-promoter-top-rewarded" type="number" step="1" min="1" placeholder="Top tier min rewarded deposits (30d)" />
+            </div>
+            <div class="risk-row u-mt-8">
+              <input id="risk-promoter-hold-standard" type="number" step="1" min="0" placeholder="Standard hold minutes" />
+              <input id="risk-promoter-hold-top" type="number" step="1" min="0" placeholder="Top hold minutes" />
+              <input id="risk-promoter-tier-review" type="number" step="1" min="5" placeholder="Tier review interval minutes" />
+            </div>
             <div class="risk-actions u-mt-8">
               <button id="risk-save" class="primary" type="button">Save Thresholds</button>
               <button id="risk-pause" class="danger" type="button">Pause Betting</button>
               <button id="risk-unpause" type="button">Unpause (24h loss override)</button>
             </div>
+            <div class="risk-row u-mt-8">
+              <input id="risk-maintenance-notice" type="text" maxlength="320" placeholder="Maintenance notice shown to users" />
+            </div>
+            <div class="risk-row u-mt-8">
+              <input id="risk-maintenance-password" type="password" autocomplete="current-password" placeholder="Admin password required" />
+              <button id="risk-maintenance-enable" class="danger" type="button">Activate Maintenance</button>
+              <button id="risk-maintenance-disable" type="button">Deactivate Maintenance</button>
+            </div>
+            <p id="risk-maintenance-status" class="subline">Maintenance mode is inactive.</p>
             <p id="risk-status" class="subline">Risk controls idle.</p>
             <section class="risk-helper" aria-live="polite">
               <h3>How To Use</h3>
@@ -1289,6 +1509,6 @@
       </section>
     </main>
 
-    <script src="admin.js?v=20260227c"></script>
+    <script src="admin.js?v=20260401g"></script>
   </body>
 </html>

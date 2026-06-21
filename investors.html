@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CrashLift Investor Deck</title>
+  <meta name="description" content="CrashLift investor vault, profit splits, and payout control center.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Syne:wght@500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/investors.css?v=20260406l">
+</head>
+<body>
+  <div class="page-shell">
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+    <div class="ambient ambient-three"></div>
+
+    <main class="app-shell">
+      <section id="loginView" class="auth-stage">
+        <div class="auth-hero">
+          <p class="eyebrow">CrashLift Investor Deck</p>
+          <h1>Profit splits, vault visibility, and controlled payouts in one live panel.</h1>
+          <p class="hero-copy">
+            This portal tracks the real owner-income vault, distributes fresh inflows automatically,
+            and sends withdrawals through the protected payout queue.
+          </p>
+          <div class="signal-row">
+            <div class="signal-chip">
+              <span class="signal-title">Auto distribution</span>
+              <span class="signal-copy">New owner-income credits split to investors on the live ledger.</span>
+            </div>
+            <div class="signal-chip">
+              <span class="signal-title">One-time payouts</span>
+              <span class="signal-copy">Each withdrawal is locked against duplicate queue submissions.</span>
+            </div>
+            <div class="signal-chip">
+              <span class="signal-title">Vault-linked</span>
+              <span class="signal-copy">Numbers are drawn from the actual owner-income balance, not a fake mirror.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="auth-panel">
+          <div class="auth-card">
+            <p class="eyebrow">Investor Login</p>
+            <h2>Enter your registered number and passcode.</h2>
+            <form id="loginForm" class="stack-form">
+              <label>
+                <span>Phone number</span>
+                <input id="loginPhone" type="tel" inputmode="tel" autocomplete="username" placeholder="07XXXXXXXX" required>
+              </label>
+              <label>
+                <span>Passcode</span>
+                <input id="loginPasscode" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Passcode" required>
+              </label>
+              <button id="loginButton" type="submit" class="primary-btn">Unlock Investor Deck</button>
+            </form>
+            <p class="panel-foot">
+              Use the same phone number that was registered for your investor account. New investors should use <strong>Forgot passcode</strong> first to request an OTP and set their own passcode.
+            </p>
+            <p id="loginError" class="inline-error" aria-live="polite"></p>
+
+            <div class="reset-box">
+              <div class="reset-head">
+                <div>
+                  <p class="eyebrow">Forgot passcode</p>
+                  <h3>Reset with OTP</h3>
+                </div>
+                <span class="reset-pill">SMS to registered number</span>
+              </div>
+              <p class="panel-copy">
+                We send a one-time code to the registered phone number, then you set a new passcode.
+              </p>
+              <form id="resetRequestForm" class="stack-form compact">
+                <label>
+                  <span>Registered phone number</span>
+                  <input id="resetPhone" type="tel" inputmode="tel" autocomplete="username" placeholder="07XXXXXXXX" required>
+                </label>
+                <button id="resetRequestButton" type="submit" class="ghost-btn">Send OTP</button>
+              </form>
+              <form id="resetConfirmForm" class="stack-form compact">
+                <label>
+                  <span>OTP</span>
+                  <input id="resetOtp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit OTP" required>
+                </label>
+                <label>
+                  <span>New passcode</span>
+                  <input id="resetPasscode" type="password" inputmode="numeric" autocomplete="new-password" maxlength="16" placeholder="4 to 16 digits" required>
+                </label>
+                <button id="resetConfirmButton" type="submit" class="primary-btn">Reset Passcode</button>
+              </form>
+              <p class="panel-foot">The OTP is sent only to the registered number and expires after one use.</p>
+              <p id="resetFeedback" class="inline-error" aria-live="polite"></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="dashboardView" class="dashboard hidden">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">CrashLift Investor Deck</p>
+            <h1 id="accountName">Investor Dashboard</h1>
+          </div>
+          <div class="topbar-actions">
+            <div class="account-pill">
+              <span id="accountRole">Investor</span>
+              <strong id="accountPhone">0700******</strong>
+            </div>
+            <button id="exportStatementButton" class="ghost-btn" type="button">Download PDF</button>
+            <button id="forgotPasswordButton" class="ghost-btn" type="button">Change passcode</button>
+            <button id="refreshButton" class="ghost-btn" type="button">Refresh</button>
+            <button id="logoutButton" class="ghost-btn" type="button">Logout</button>
+          </div>
+        </header>
+
+        <section class="hero-grid">
+          <article class="spotlight-card">
+            <div class="spotlight-copy">
+              <p class="eyebrow">Live Vault</p>
+              <h2 id="vaultBalance">KES 0.00</h2>
+              <p id="vaultSummary" class="muted-copy">Owner-income vault is syncing.</p>
+            </div>
+            <div class="spotlight-meters">
+              <div class="meter-card">
+                <span class="meter-label">Your Shares</span>
+                <strong id="shareCount">0/1000</strong>
+              </div>
+              <div class="meter-card">
+                <span class="meter-label">Share Price</span>
+                <strong id="sharePrice">KES 0.00</strong>
+              </div>
+            </div>
+          </article>
+
+          <article class="metric-card">
+            <p class="metric-label">Lifetime Allocated</p>
+            <strong id="lifetimeAllocated">KES 0.00</strong>
+            <span id="monthlyAllocated" class="metric-foot">30d distribution: KES 0.00</span>
+          </article>
+
+          <article class="metric-card">
+            <p class="metric-label">Lifetime Withdrawn</p>
+            <strong id="lifetimeWithdrawn">KES 0.00</strong>
+            <span id="monthlyWithdrawn" class="metric-foot">30d withdrawals: KES 0.00</span>
+          </article>
+
+          <article class="metric-card">
+            <p class="metric-label">Pending Payouts</p>
+            <strong id="pendingWithdrawals">0</strong>
+            <span id="trackedBalances" class="metric-foot">All investor balances: KES 0.00</span>
+          </article>
+        </section>
+
+        <section class="panel-grid stats-grid">
+          <article class="metric-card stat-card">
+            <p class="metric-label">Claimable Balance</p>
+            <strong id="claimableBalance">KES 0.00</strong>
+            <span class="metric-foot">Available for withdrawal once liquidity checks pass.</span>
+          </article>
+          <article class="metric-card stat-card">
+            <p class="metric-label">Project Worth</p>
+            <strong id="projectWorth" class="metric-value-tight">KES 0.00</strong>
+            <span class="metric-foot">Previous day owner-income input multiplied by 360.</span>
+          </article>
+          <article class="metric-card stat-card">
+            <p class="metric-label">Previous Day Input</p>
+            <strong id="todayProfit" class="metric-value-tight">KES 0.00</strong>
+            <span class="metric-foot">Total owner-income credits from the latest completed day.</span>
+          </article>
+          <article class="metric-card stat-card">
+            <p class="metric-label">Share Price</p>
+            <strong id="sharePriceLive" class="metric-value-tight">KES 0.00</strong>
+            <span class="metric-foot">Previous day project worth divided by 1,000 shares.</span>
+          </article>
+          <article class="metric-card stat-card stat-card-span-2">
+            <p class="metric-label">Projected Monthly</p>
+            <strong id="projectedMonthlyEarnings" class="metric-value-tight">KES 0.00</strong>
+            <span class="metric-foot">Estimated from the latest completed day input and your shareholding.</span>
+          </article>
+        </section>
+
+        <section class="panel-grid">
+          <article class="panel progress-panel">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Performance</p>
+                <h2 id="progressTitle">Progress</h2>
+              </div>
+              <strong id="progressPercent">0/1000</strong>
+            </div>
+            <p id="progressLabel" class="panel-copy">Claimable balance vs lifetime allocated</p>
+            <div class="progress-track">
+              <div id="progressBar" class="progress-fill"></div>
+            </div>
+            <p id="progressMeta" class="panel-foot">KES 0.00 / KES 0.00</p>
+          </article>
+
+          <article class="panel progress-panel accent">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Coverage</p>
+                <h2 id="progress2Title">Progress 2</h2>
+              </div>
+              <strong id="progress2Percent">KES 0.00</strong>
+            </div>
+            <p id="progress2Label" class="panel-copy">Your claimable balance vs live owner-income vault</p>
+            <div class="progress-track">
+              <div id="progress2Bar" class="progress-fill warm"></div>
+            </div>
+            <p id="progress2Meta" class="panel-foot">KES 0.00 / KES 0.00</p>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Withdraw</p>
+                <h2>Send to registered number</h2>
+              </div>
+            </div>
+            <p id="withdrawPhoneHint" class="panel-copy">Payouts only go to your saved number and are queued through IntaSend like the main wallet.</p>
+            <form id="withdrawForm" class="stack-form compact">
+              <label>
+                <span>Amount (KES)</span>
+                <input id="withdrawAmount" type="number" min="150" step="0.01" inputmode="decimal" placeholder="150.00" required>
+              </label>
+              <button id="withdrawButton" type="submit" class="primary-btn">Queue Withdrawal</button>
+            </form>
+            <p id="withdrawPolicyNote" class="panel-foot">Minimum withdrawal is KES 150. Transaction cost is KES 10 per KES 100, rounded up. No extra owner fee is added.</p>
+            <p id="withdrawFeedback" class="inline-error" aria-live="polite"></p>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Account View</p>
+                <h2>Investor Snapshot</h2>
+              </div>
+            </div>
+            <div id="accountSnapshot" class="snapshot-grid"></div>
+          </article>
+        </section>
+
+        <section class="panel-grid split-grid">
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Withdrawals</p>
+                <h2>Payout history</h2>
+              </div>
+            </div>
+            <div id="withdrawalList" class="timeline-list"></div>
+          </article>
+        </section>
+
+        <section class="panel-grid split-grid insight-grid">
+          <article class="panel chart-panel">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Valuation</p>
+                <h2>Share value growth</h2>
+              </div>
+              <strong id="chartPointLabel">--</strong>
+            </div>
+            <p class="panel-copy">Each point uses the total owner-income credits from that completed day. Project worth equals that closed-day input multiplied by 360.</p>
+            <div class="chart-wrap">
+              <div id="shareChart" class="share-chart-shell" aria-label="Share value graph"></div>
+            </div>
+            <div class="chart-meta">
+              <span id="chartRangeLabel">Today</span>
+              <span id="chartValueLabel">KES 0.00</span>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Cap Table</p>
+                <h2>Ownership breakdown</h2>
+              </div>
+            </div>
+            <div id="capTableList" class="cap-table-list"></div>
+          </article>
+        </section>
+
+        <section class="panel-grid">
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Statement</p>
+                <h2>Downloadable summary</h2>
+              </div>
+            </div>
+            <p class="panel-copy">Export a polished investor statement as a real PDF file.</p>
+            <button id="downloadStatementButton" class="primary-btn" type="button">Generate Statement PDF</button>
+            <p class="panel-foot">Includes your shares, project worth, chart, vault details, cap table, and withdrawals.</p>
+          </article>
+        </section>
+
+        <section id="adminSection" class="admin-suite hidden">
+          <div class="suite-head">
+            <div>
+              <p class="eyebrow">Admin Control</p>
+              <h2>Allocation desk</h2>
+            </div>
+            <p id="adminVaultSummary" class="muted-copy">Loading vault allocation controls.</p>
+          </div>
+
+          <section class="panel-grid admin-grid">
+            <article class="panel">
+              <div class="panel-head">
+                <div>
+                  <p class="eyebrow">Create Investor</p>
+                  <h2>Open a managed account</h2>
+                </div>
+              </div>
+              <form id="createAccountForm" class="stack-form compact">
+                <div class="account-form-grid create-account-grid">
+                  <label>
+                    <span>Display name</span>
+                    <input id="createName" type="text" maxlength="120" placeholder="Investor name" required>
+                  </label>
+                  <label>
+                    <span>Phone number</span>
+                    <input id="createPhone" type="tel" inputmode="tel" placeholder="07XXXXXXXX" required>
+                  </label>
+                  <label>
+                    <span>Temporary passcode</span>
+                    <input id="createPasscode" type="password" inputmode="numeric" placeholder="4 to 16 digits" required>
+                  </label>
+                  <label class="share-field">
+                    <span>Starting shares</span>
+                    <input id="createShares" type="number" min="0" max="1000" step="1" value="0" aria-describedby="createSharesHint">
+                    <small id="createSharesHint">Enter the exact number of shares out of the 1,000-share structure.</small>
+                  </label>
+                  <label class="full note-field">
+                    <span>Onboarding note sent by SMS</span>
+                    <textarea id="createNotes" rows="3" placeholder="Write the note you want sent to this phone number"></textarea>
+                    <small>After creation, the investor receives one SMS with the portal link, phone number, temporary passcode, Forgot passcode steps, and this note.</small>
+                  </label>
+                </div>
+                <button id="createAccountButton" type="submit" class="primary-btn">Create Account</button>
+              </form>
+              <p id="createAccountFeedback" class="inline-feedback" aria-live="polite"></p>
+            </article>
+          </section>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Accounts</p>
+                <h2>Edit shares and access</h2>
+              </div>
+            </div>
+            <div id="accountAdminList" class="account-admin-list"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">Share Log</p>
+                <h2>Allocation changes</h2>
+              </div>
+            </div>
+            <div id="shareChangeList" class="timeline-list"></div>
+          </article>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <div id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></div>
+  <script src="/vendor/jspdf.umd.min.js"></script>
+  <script src="/investors.js?v=20260406l"></script>
+</body>
+</html>

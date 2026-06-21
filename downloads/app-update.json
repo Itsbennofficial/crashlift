@@ -1,10 +1,10 @@
 {
-  "versionCode": 4,
-  "versionName": "1.2.1",
+  "versionCode": 12,
+  "versionName": "1.2.9",
   "apkUrl": "/downloads/crashlift-latest.apk",
-  "apkSizeBytes": 12521043,
-  "notes": "Critical update: UI fixes and stability improvements. Update required.",
-  "forceUpdate": true,
-  "minRequiredVersionCode": 4,
-  "releasedAt": 1772200839000
+  "apkSizeBytes": 12598242,
+  "notes": "Stability fixes, sync improvements, and UI polish.",
+  "forceUpdate": false,
+  "minRequiredVersionCode": 12,
+  "releasedAt": 1772655693000
 }

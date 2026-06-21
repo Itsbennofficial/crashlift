@@ -19,11 +19,17 @@ pnpm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+.codex
+.codex/
+.codex-recovery
+.codex-recovery/
+.openclaw-staging/
 
 # Local tunnel / temp
 *.pid
 *.sock
 *.tmp
+.tmp-nginx-crashlift
 
 # Mobile build artifacts
 mobile-web/
@@ -33,3 +39,6 @@ android/.gradle/
 android/local.properties
 android/app/build/
 android/build/
+
+# Runtime user uploads
+uploads/feedback/

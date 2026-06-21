@@ -4,11 +4,14 @@ const AUTH_USERS_STORAGE_KEY = "crashlift_users_v1";
 const AUDIO_UNLOCK_EVENTS = ["pointerdown", "keydown", "touchstart"];
 const GROWTH_RATE = 0.085;
 const TAKEOFF_X_RATE = 0.33;
-const PLANE_SPRITE_SCALE = 0.64;
+const FLIGHT_MARKER_SCALE = 1.44;
 const VISUAL_SPEED_BOOST_MAX = 0.52;
-const MIN_DEPOSIT_KES = 50;
-const MIN_WITHDRAW_KES = 50;
-const WITHDRAW_TAX_RATE = 0.07;
+const USER_PASSWORD_MIN_LEN = 6;
+const MIN_STAKE_KES = 5;
+const MIN_DEPOSIT_KES = 30;
+const MAX_DEPOSIT_KES = 1000;
+const MIN_WITHDRAW_KES = 70;
+const WITHDRAW_TAX_RATE = 0;
 const MAX_BET_PER_SLOT = 20000;
 const CASHOUT_ENABLED = true;
 const MIN_ONLINE_PLAYERS = 180;
@@ -16,21 +19,49 @@ const MAX_ONLINE_PLAYERS = 461;
 const PULSE_ONLINE_MIN = 8;
 const PULSE_ONLINE_SOFT_MAX = 38;
 const PULSE_ONLINE_REAL_OVERRIDE = 39;
-const ROUND_SYNC_RUNNING_MS = 320;
-const ROUND_SYNC_WAITING_MS = 900;
-const ROUND_SYNC_RUNNING_LOW_POWER_MS = 520;
-const ROUND_SYNC_WAITING_LOW_POWER_MS = 1400;
-const GROWTH_PROFILE_SYNC_MS = 20000;
-const UI_UPDATE_INTERVAL_MS = 90;
+const ROUND_SYNC_RUNNING_MS = 180;
+const ROUND_SYNC_WAITING_MS = 1200;
+const ROUND_SYNC_RUNNING_LOW_POWER_MS = 260;
+const ROUND_SYNC_WAITING_LOW_POWER_MS = 1900;
+const GROWTH_PROFILE_SYNC_MS = 5000;
+const UI_UPDATE_INTERVAL_MS = 120;
+const ROUND_SYNC_RUNNING_SAFE_MS = 320;
+const ROUND_SYNC_WAITING_SAFE_MS = 2600;
+const UI_UPDATE_INTERVAL_SAFE_MS = 180;
+const ROUND_SYNC_RUNNING_ACTIVE_MS = 120;
+const ROUND_SYNC_RUNNING_ACTIVE_LOW_POWER_MS = 180;
+const ROUND_SYNC_RUNNING_ACTIVE_SAFE_MS = 220;
+const ROUND_SYNC_PROJECTION_MS = 140;
+const ROUND_SYNC_PROJECTION_LOW_POWER_MS = 180;
+const ROUND_SYNC_PROJECTION_SAFE_MS = 220;
 const MAX_CRASH_HISTORY_ITEMS = 200;
 const CRASH_HISTORY_PREVIEW_COUNT = 30;
 const CRASH_HISTORY_MODAL_PAGE_SIZE = 40;
 const APP_UPDATE_CHECK_MS = 120000;
-const VISUAL_CURVE_WINDOW_SEC = 18;
-const VISUAL_CURVE_Y_MAX_MULT = 10;
-const VISUAL_CURVE_X_TICKS = 6;
-const VISUAL_CURVE_Y_SCALE = [1, 1.5, 2, 3, 5, 8, 10, 15, 20, 30, 50, 80, 100, 150, 200];
-let visualGraphYCap = VISUAL_CURVE_Y_MAX_MULT;
+const NATIVE_APP_UPDATE_PENDING_KEY = "crashlift_native_update_pending_v1";
+const NATIVE_NOTIFICATION_PROMPT_KEY = "crashlift_native_notification_prompt_v1";
+const NATIVE_NOTIFICATION_REMINDER_TS_KEY = "crashlift_native_notification_reminders_ts_v1";
+const NATIVE_NOTIFICATION_RESCHEDULE_MS = 8 * 60 * 60 * 1000;
+const NATIVE_REMINDER_BASE_ID = 910000;
+const SLOW_NETWORK_LATENCY_MS = 2200;
+const SLOW_NETWORK_RECOVERY_LATENCY_MS = 900;
+const SLOW_NETWORK_HOLD_MS = 12000;
+const PROMOTER_WELCOME_SEEN_PREFIX = "crashlift_promoter_welcome_seen_v1:";
+const ENABLE_PANEL_STARS = false;
+const STATE_SAVE_DEBOUNCE_MS = 260;
+const NATIVE_NOTICE_CURSOR_PREFIX = "crashlift_notice_cursor_v1:";
+const WEB_SW_RESET_VERSION = "20260310e";
+const WEB_SW_RESET_KEY = `crashlift_sw_reset_${WEB_SW_RESET_VERSION}`;
+const DISABLE_WEB_SERVICE_WORKER = true;
+const DECISION_LENS_MAX_EXTRA = 18;
+const DEFAULT_MAINTENANCE_NOTICE = "We are performing scheduled maintenance. Service will be back shortly. Thank you for your patience.";
+const STREAK_TIER_STEPS = [
+  { min: 0, label: "Starter", accent: "starter" },
+  { min: 3, label: "Bronze", accent: "bronze" },
+  { min: 7, label: "Silver", accent: "silver" },
+  { min: 14, label: "Gold", accent: "gold" },
+  { min: 30, label: "Legend", accent: "legend" },
+];
 
 const isNativeAppRuntime = (() => {
   try {
@@ -58,8 +89,12 @@ const state = {
   elapsed: 0,
   lastTs: 0,
   multiplier: 1,
+  displayMultiplier: 1,
+  crashLockedRoundId: 0,
   crashAt: 1,
   capTarget: null,
+  capDisplayTarget: null,
+  capDisplayLockedRoundId: null,
   capLockedRoundId: null,
   capNonce: null,
   crashStartedAt: 0,
@@ -76,19 +111,24 @@ const state = {
   history: [],
   crashHistoryVisibleCount: CRASH_HISTORY_MODAL_PAGE_SIZE,
   accountActivity: [],
+  withdrawalsHistory: [],
   accountActivityFilter: "all",
   gameMode: "demo",
   demoBalance: 100000,
   realBalance: 0,
   bonusBalance: 0,
   bonusRolloverRemaining: 0,
+  bonusLockedBalance: 0,
+  lockedBalance: 0,
   balance: 100000,
   currentUser: "Guest",
   musicMuted: false,
   notifications: [],
   notificationsUnread: 0,
+  nativeNoticeCursor: 0,
   lastBalanceRendered: null,
   depositProcessing: false,
+  pendingDeposit: null,
   accountRestriction: {
     active: false,
     code: "",
@@ -110,8 +150,11 @@ const state = {
   previousRound: null,
   bettingPaused: false,
   pauseReason: "",
+  maintenanceActive: false,
+  maintenanceNotice: DEFAULT_MAINTENANCE_NOTICE,
   syncFailureCount: 0,
   serverRoundStatus: "waiting",
+  serverMultiplier: 1,
   syncedRunElapsedSec: 0,
   fake: {
     onlinePlayers: 0,
@@ -144,24 +187,30 @@ const state = {
   bets: [
     {
       amount: 20,
+      fundSource: "cash",
       placed: false,
       autoBet: false,
       autoEnabled: false,
       autoAt: 2,
       remaining: 0,
       cashedOut: false,
+      cashingOut: false,
+      manualCashoutRequestedAt: 0,
       payout: 0,
       serverBetId: null,
       pendingNext: null,
     },
     {
       amount: 20,
+      fundSource: "cash",
       placed: false,
       autoBet: false,
       autoEnabled: false,
       autoAt: 2,
       remaining: 0,
       cashedOut: false,
+      cashingOut: false,
+      manualCashoutRequestedAt: 0,
       payout: 0,
       serverBetId: null,
       pendingNext: null,
@@ -171,12 +220,11 @@ const state = {
 
 const gfx = {
   loaded: false,
-  planeBlue: null,
-  planeRed: null,
-  speedTrail: null,
   stars: [],
   fireFrames: [],
   ambience: [],
+  backdropCache: null,
+  backdropCacheKey: "",
 };
 
 const fmtKES = new Intl.NumberFormat("en-KE", {
@@ -196,14 +244,35 @@ const ui = {
   loginPasswordWrap: document.getElementById("login-password-wrap"),
   loginPassword: document.getElementById("login-password"),
   loginPasswordToggle: document.getElementById("login-password-toggle"),
+  loginPasswordRequirements: document.getElementById("login-password-requirements"),
   loginConfirmPasswordWrap: document.getElementById("login-confirm-password-wrap"),
   loginConfirmPassword: document.getElementById("login-confirm-password"),
   loginConfirmPasswordToggle: document.getElementById("login-confirm-password-toggle"),
   loginReferralCode: document.getElementById("login-referral-code"),
+  loginPromoCode: document.getElementById("login-promo-code"),
+  loginRecoveryPin: document.getElementById("login-recovery-pin"),
   loginBtn: document.getElementById("login-btn"),
   authModeToggle: document.getElementById("auth-mode-toggle"),
+  forgotPasswordBtn: document.getElementById("forgot-password-btn"),
   continueGuestBtn: document.getElementById("continue-guest-btn"),
   loginStatus: document.getElementById("login-status"),
+  recoveryFileModal: document.getElementById("recovery-file-modal"),
+  recoveryFileMessage: document.getElementById("recovery-file-message"),
+  recoveryFileConfirmCheck: document.getElementById("recovery-file-confirm-check"),
+  recoveryFileConfirmStatus: document.getElementById("recovery-file-confirm-status"),
+  recoveryFileRedownloadBtn: document.getElementById("recovery-file-redownload-btn"),
+  recoveryFileCloseBtn: document.getElementById("recovery-file-close-btn"),
+  welcomeOffersModal: document.getElementById("welcome-offers-modal"),
+  welcomeOffersCountdown: document.getElementById("welcome-offers-countdown"),
+  welcomeOffersCloseBtn: document.getElementById("welcome-offers-close-btn"),
+  supportBonusModal: document.getElementById("support-bonus-modal"),
+  supportBonusMessage: document.getElementById("support-bonus-message"),
+  supportBonusApkPanel: document.getElementById("support-bonus-apk-panel"),
+  supportBonusCloseBtn: document.getElementById("support-bonus-close-btn"),
+  promoterWelcomeModal: document.getElementById("promoter-welcome-modal"),
+  promoterWelcomeMessage: document.getElementById("promoter-welcome-message"),
+  promoterWelcomeCode: document.getElementById("promoter-welcome-code"),
+  promoterWelcomeCloseBtn: document.getElementById("promoter-welcome-close-btn"),
   withdrawModal: document.getElementById("withdraw-modal"),
   withdrawModalTitle: document.getElementById("withdraw-modal-title"),
   withdrawModalMessage: document.getElementById("withdraw-modal-message"),
@@ -220,6 +289,24 @@ const ui = {
   notificationsPanel: document.getElementById("notifications-panel"),
   notificationsOverlay: document.getElementById("notifications-overlay"),
   notificationsBackBtn: document.getElementById("notifications-back-btn"),
+  streakToggle: document.getElementById("streak-toggle"),
+  streakPanel: document.getElementById("streak-panel"),
+  streakOverlay: document.getElementById("streak-overlay"),
+  streakBackBtn: document.getElementById("streak-back-btn"),
+  streakUnread: document.getElementById("streak-unread"),
+  streakDays: document.getElementById("streak-days"),
+  streakPoints: document.getElementById("streak-points"),
+  streakBonusWallet: document.getElementById("streak-bonus-wallet"),
+  streakBonusRollover: document.getElementById("streak-bonus-rollover"),
+  streakClaimBtn: document.getElementById("streak-claim-btn"),
+  streakRedeemPoints: document.getElementById("streak-redeem-points"),
+  streakRedeemBtn: document.getElementById("streak-redeem-btn"),
+  streakStatus: document.getElementById("streak-status"),
+  streakPremium: document.getElementById("streak-premium"),
+  streakPremiumTier: document.getElementById("streak-premium-tier"),
+  streakPremiumFill: document.getElementById("streak-premium-fill"),
+  streakPremiumNext: document.getElementById("streak-premium-next"),
+  streakMilestones: document.getElementById("streak-milestones"),
   notificationsRefreshBtn: document.getElementById("notifications-refresh-btn"),
   notificationsRefreshLabel: document.getElementById("notifications-refresh-label"),
   notificationsMarkAllBtn: document.getElementById("notifications-mark-all-btn"),
@@ -231,16 +318,43 @@ const ui = {
   openLoginBtn: document.getElementById("open-login-btn"),
   accountBalance: document.getElementById("account-balance"),
   accountBonusBalance: document.getElementById("account-bonus-balance"),
+  accountDepositAmount: document.getElementById("account-deposit-amount"),
+  accountDepositBtn: document.getElementById("account-deposit-btn"),
+  accountDepositStatus: document.getElementById("account-deposit-status"),
   accountWithdrawAmount: document.getElementById("account-withdraw-amount"),
   accountWithdrawBtn: document.getElementById("account-withdraw-btn"),
   accountWithdrawStatus: document.getElementById("account-withdraw-status"),
+  changePasswordCurrent: document.getElementById("change-password-current"),
+  changePasswordNext: document.getElementById("change-password-next"),
+  changePasswordConfirm: document.getElementById("change-password-confirm"),
+  changePasswordBtn: document.getElementById("change-password-btn"),
+  changePasswordStatus: document.getElementById("change-password-status"),
   accountActivityFilters: Array.from(document.querySelectorAll("[data-activity-filter]")),
   accountActivityList: document.getElementById("account-activity-list"),
+  accountWithdrawalsList: document.getElementById("account-withdrawals-list"),
+  withdrawalsRefreshBtn: document.getElementById("withdrawals-refresh-btn"),
   growthPoints: document.getElementById("growth-points"),
   growthStreak: document.getElementById("growth-streak"),
   growthReferralCode: document.getElementById("growth-referral-code"),
   growthReferralLink: document.getElementById("growth-referral-link"),
   growthReferrals: document.getElementById("growth-referrals"),
+  growthPromoterCard: document.getElementById("growth-promoter-card"),
+  growthPromoterStatus: document.getElementById("growth-promoter-status"),
+  growthPromoterTier: document.getElementById("growth-promoter-tier"),
+  growthPromoterCode: document.getElementById("growth-promoter-code"),
+  growthPromoterReferrals: document.getElementById("growth-promoter-referrals"),
+  growthPromoterQualified: document.getElementById("growth-promoter-qualified"),
+  growthPromoterRewarded: document.getElementById("growth-promoter-rewarded"),
+  growthPromoterEarned: document.getElementById("growth-promoter-earned"),
+  growthPromoterCount: document.getElementById("growth-promoter-count"),
+  growthPromoterProgram: document.getElementById("growth-promoter-program"),
+  growthPromoterClaimable: document.getElementById("growth-promoter-claimable"),
+  growthPromoterPending: document.getElementById("growth-promoter-pending"),
+  growthPromoterClaimBtn: document.getElementById("growth-promoter-claim-btn"),
+  growthPromoterClaimStatus: document.getElementById("growth-promoter-claim-status"),
+  growthPromoterHint: document.getElementById("growth-promoter-hint"),
+  growthPromoterHistory: document.getElementById("growth-promoter-history"),
+  growthReferralsList: document.getElementById("growth-referrals-list"),
   growthCopyCodeBtn: document.getElementById("growth-copy-code-btn"),
   growthCopyLinkBtn: document.getElementById("growth-copy-link-btn"),
   growthShareBtn: document.getElementById("growth-share-btn"),
@@ -254,6 +368,7 @@ const ui = {
   growthRedeemBtn: document.getElementById("growth-redeem-btn"),
   growthRedeemHint: document.getElementById("growth-redeem-hint"),
   growthBonusPending: document.getElementById("growth-bonus-pending"),
+  growthBonusLocked: document.getElementById("growth-bonus-locked"),
   growthBonusRollover: document.getElementById("growth-bonus-rollover"),
   growthBonusClaimBtn: document.getElementById("growth-bonus-claim-btn"),
   growthBonusStatus: document.getElementById("growth-bonus-status"),
@@ -287,8 +402,18 @@ const ui = {
   withdrawStatus: document.getElementById("withdraw-status"),
   historyText: document.getElementById("history-text"),
   balance: document.getElementById("balance"),
+  walletPanel: document.getElementById("wallet-panel"),
+  walletBreakdown: document.getElementById("wallet-balance-breakdown"),
   walletRealBalance: document.getElementById("wallet-real-balance"),
   walletBonusBalance: document.getElementById("wallet-bonus-balance"),
+  walletLockedBalance: document.getElementById("wallet-locked-balance"),
+  walletReferralCode: document.getElementById("wallet-referral-code"),
+  walletReferralLink: document.getElementById("wallet-referral-link"),
+  walletReferralCount: document.getElementById("wallet-referral-count"),
+  walletReferralCopyCodeBtn: document.getElementById("wallet-referral-copy-code-btn"),
+  walletReferralCopyLinkBtn: document.getElementById("wallet-referral-copy-link-btn"),
+  walletReferralShareBtn: document.getElementById("wallet-referral-share-btn"),
+  walletReferralStatus: document.getElementById("wallet-referral-status"),
   houseEdge: document.getElementById("house-edge"),
   houseEdgeLabel: document.getElementById("house-edge-label"),
   serverHash: document.getElementById("server-hash"),
@@ -306,6 +431,9 @@ const ui = {
   playerFeed: document.getElementById("player-feed"),
   feedbackType: document.getElementById("feedback-type"),
   feedbackContact: document.getElementById("feedback-contact"),
+  feedbackScreenshot: document.getElementById("feedback-screenshot"),
+  feedbackScreenshotClearBtn: document.getElementById("feedback-screenshot-clear-btn"),
+  feedbackScreenshotPreview: document.getElementById("feedback-screenshot-preview"),
   feedbackMessage: document.getElementById("feedback-message"),
   feedbackSendBtn: document.getElementById("feedback-send-btn"),
   installAppCta: document.querySelector(".install-app-cta"),
@@ -319,10 +447,25 @@ const ui = {
   crashList: document.getElementById("crash-list"),
   appBootSplash: document.getElementById("app-boot-splash"),
   appBootStatus: document.getElementById("app-boot-status"),
+  gamePanel: document.querySelector(".game-panel"),
+  arenaSide: document.querySelector(".arena-side"),
   offlineBanner: document.getElementById("offline-banner"),
+  slowNetworkBanner: document.getElementById("slow-network-banner"),
+  maintenanceOverlay: document.getElementById("maintenance-overlay"),
+  maintenanceNoticeText: document.getElementById("maintenance-notice-text"),
+  maintenanceContact: document.getElementById("maintenance-contact"),
+  maintenanceMessage: document.getElementById("maintenance-message"),
+  maintenanceSendBtn: document.getElementById("maintenance-send-btn"),
+  maintenanceStatus: document.getElementById("maintenance-status"),
+  nativeNotificationModal: document.getElementById("native-notification-modal"),
+  nativeNotificationStatus: document.getElementById("native-notification-status"),
+  nativeNotificationEnableBtn: document.getElementById("native-notification-enable-btn"),
+  nativeNotificationLaterBtn: document.getElementById("native-notification-later-btn"),
   mobileBalanceToggle: document.getElementById("mobile-balance-toggle"),
   mobileWithdrawToggle: document.getElementById("mobile-withdraw-toggle"),
   mobileBalanceOverlay: document.getElementById("mobile-balance-overlay"),
+  mobileWalletSlot: document.getElementById("mobile-wallet-slot"),
+  mobileWalletSummarySlot: document.getElementById("mobile-wallet-summary-slot"),
   musicToggle: document.getElementById("music-toggle"),
   musicToggleLabel: document.getElementById("music-toggle-label"),
   cashoutPopup: document.getElementById("cashout-popup"),
@@ -354,6 +497,10 @@ const ui = {
   appUpdateNow: document.getElementById("app-update-now"),
   slots: [0, 1].map((slot) => ({
     amountInput: document.getElementById(`bet-amount-${slot}`),
+    sourceRow: document.getElementById(`bet-source-row-${slot}`),
+    sourceCash: document.getElementById(`bet-source-cash-${slot}`),
+    sourceBonus: document.getElementById(`bet-source-bonus-${slot}`),
+    sourceHint: document.getElementById(`bet-source-hint-${slot}`),
     autoBet: document.getElementById(`auto-bet-${slot}`),
     autoEnabled: document.getElementById(`auto-enabled-${slot}`),
     autoAt: document.getElementById(`auto-at-${slot}`),
@@ -369,26 +516,57 @@ let rafId = null;
 let introPlayed = false;
 let gameStarted = false;
 let authMode = "login";
+let slowNetworkVisible = false;
+let slowNetworkHoldUntil = 0;
+let slowNetworkFastSamples = 0;
 let withdrawModalTimer = null;
 let withdrawConfirmResolver = null;
 let cashoutPopupTimer = null;
 let riskSyncTimer = null;
+let depositStatusPollTimer = null;
 let roundSyncBusy = false;
 let growthProfileSyncBusy = false;
 let nextGrowthProfileSyncAt = 0;
 let lastUiUpdateAt = 0;
+let lastPulseRenderAt = 0;
+let lastRoundSyncAt = 0;
+let lastCrashAnimationRoundId = 0;
 let deferredInstallPrompt = null;
 let serviceWorkerReady = false;
+let swRegistrationRef = null;
+let swControllerReloadPending = false;
 let appUpdateCheckTimer = null;
 let appUpdateInfo = null;
 let appUpdateDownloading = false;
 let appUpdateDownloadedBlobUrl = "";
+let nativeUpdateArmedThisSession = false;
+let feedbackAttachmentFile = null;
+let feedbackAttachmentPreviewUrl = "";
+let maintenanceRuntimePaused = false;
+let streakBurstTimer = null;
+let nativeStreakFxReady = false;
 let nativeAppLifecycleBound = false;
 let browserVisibilityLifecycleBound = false;
+let nativeLocalNotificationsReady = false;
+let nativeLocalNotificationsPlugin = null;
+let nativeNotificationPromptShownSession = false;
+let stateSaveTimer = null;
+let stateSaveQueued = false;
+let pendingWelcomeAfterRecovery = false;
+let pendingSupportBonusAfterWelcome = false;
+let pendingPromoterWelcomeGrowth = null;
+let lastRecoveryBackupDownloaded = true;
+let pendingRecoveryBackupPhone = "";
+let pendingRecoveryBackupPin = "";
+let welcomeOffersCountdownTimer = null;
+let welcomeOffersUnlockAtMs = 0;
+let loginLockCountdownTimer = null;
+let loginLockUnlockAtMs = 0;
 let lastPulseFeedSignature = "";
 let pulseFeedFreezeOnWaiting = false;
 let pulseFeedFrozenRoundId = 0;
 const pulseRoundLocks = new Map();
+const WELCOME_OFFERS_LOCK_SECONDS = 5;
 const prefersReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const prefersReducedData = !!(navigator.connection && navigator.connection.saveData);
 const effectiveNetwork = String(navigator.connection?.effectiveType || "").toLowerCase();
@@ -400,10 +578,21 @@ const lowPowerDevice = (() => {
     || (Number.isFinite(mem) && mem > 0 && mem <= 4)
     || (Number.isFinite(cores) && cores > 0 && cores <= 4);
 })();
-const lowPowerProfile = prefersReducedMotion || lowPowerDevice;
-const richVisualsEnabled = !lowPowerProfile && !slowNetwork && !isMobileViewport();
+const lowPowerProfileBase = prefersReducedMotion || lowPowerDevice;
+const weakMobilePhone = (() => {
+  if (!isMobileViewport()) return false;
+  const mem = Number(navigator.deviceMemory || 0);
+  const cores = Number(navigator.hardwareConcurrency || 0);
+  const limitedMem = Number.isFinite(mem) && mem > 0 && mem <= 6;
+  const limitedCores = Number.isFinite(cores) && cores > 0 && cores <= 6;
+  return limitedMem || limitedCores || slowNetwork;
+})();
+const safeModeProfile = lowPowerProfileBase || weakMobilePhone;
+const lowPowerProfile = safeModeProfile || isMobileViewport() || isNativeAppRuntime;
+const richVisualsEnabled = !lowPowerProfile && !slowNetwork && !isNativeAppRuntime;
 document.body.classList.toggle("low-power-mode", lowPowerProfile);
 document.body.classList.toggle("lite-visual-mode", !richVisualsEnabled);
+document.body.classList.toggle("safe-mode", safeModeProfile);
 document.body.classList.toggle("native-app", isNativeAppRuntime);
 const audio = {
   unlocked: false,
@@ -434,6 +623,29 @@ function lockDisplayedCapForRound(roundId, capValue) {
     state.capLockedRoundId = rid;
     state.capTarget = cap;
   }
+  if (state.capDisplayLockedRoundId !== rid || !Number.isFinite(Number(state.capDisplayTarget)) || Number(state.capDisplayTarget) < 1) {
+    const boostRoll = deterministicUnit(rid, 1, 907);
+    let shownCap = cap;
+    if (boostRoll < 0.68) {
+      const boostShape = Math.pow(deterministicUnit(rid, 2, 911), 1.65);
+      const boostDelta = round2(clamp(0.03 + boostShape * (DECISION_LENS_MAX_EXTRA - 0.03), 0.03, DECISION_LENS_MAX_EXTRA));
+      shownCap = round2(cap + boostDelta);
+    }
+    state.capDisplayLockedRoundId = rid;
+    state.capDisplayTarget = round2(clamp(shownCap, cap, cap + DECISION_LENS_MAX_EXTRA));
+  }
+}
+
+function deriveLocalCrashTarget(roundId, capValue) {
+  const rid = Number(roundId);
+  const cap = Number(capValue);
+  const safeCap = Number.isFinite(cap) && cap > 1.01 ? cap : Math.max(1.2, Number(state.capTarget) || 2.2);
+  const seedBase = Number.isInteger(rid) && rid > 0 ? rid : Math.floor(Date.now() / 1000);
+  const seeded = ((seedBase * 9301 + 49297) % 233280) / 233280;
+  const minRatio = safeCap <= 2 ? 0.78 : 0.56;
+  const ratio = clamp(minRatio + seeded * 0.34, minRatio, 0.94);
+  const hidden = Math.max(1.01, Math.min(safeCap - 0.01, safeCap * ratio));
+  return round2(hidden);
 }
 
 function fmtMoney(v) {
@@ -442,6 +654,12 @@ function fmtMoney(v) {
 
 function fmtMult(v) {
   return `${v.toFixed(2)}x`;
+}
+
+function fmtLiveMult(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 1) return "1.00x";
+  return `${n.toFixed(2)}x`;
 }
 
 function fmtWhole(v) {
@@ -459,10 +677,244 @@ function fmtBytes(bytes) {
   return `${kb.toFixed(1)} KB`;
 }
 
+function fmtRate(bytesPerSecond) {
+  const n = Number(bytesPerSecond);
+  if (!Number.isFinite(n) || n <= 0) return "--";
+  return `${fmtBytes(n)}/s`;
+}
+
+function fmtEta(seconds) {
+  const n = Math.max(0, Math.ceil(Number(seconds) || 0));
+  if (n <= 0) return "0s";
+  const h = Math.floor(n / 3600);
+  const m = Math.floor((n % 3600) / 60);
+  const s = n % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, "0")}m`;
+  if (m > 0) return `${m}m ${String(s).padStart(2, "0")}s`;
+  return `${s}s`;
+}
+
 function round2(v) {
   const n = Number(v);
   if (!Number.isFinite(n)) return 0;
   return Number(n.toFixed(2));
+}
+
+function hasOpenLocalBet() {
+  return state.bets.some((bet) => bet && bet.placed && !bet.cashedOut && Number(bet.remaining) > 0);
+}
+
+function getRunningRoundSyncBaseDelay() {
+  const activeBet = hasOpenLocalBet();
+  if (safeModeProfile) return activeBet ? ROUND_SYNC_RUNNING_ACTIVE_SAFE_MS : ROUND_SYNC_RUNNING_SAFE_MS;
+  if (lowPowerProfile) return activeBet ? ROUND_SYNC_RUNNING_ACTIVE_LOW_POWER_MS : ROUND_SYNC_RUNNING_LOW_POWER_MS;
+  return activeBet ? ROUND_SYNC_RUNNING_ACTIVE_MS : ROUND_SYNC_RUNNING_MS;
+}
+
+function getRunningRoundProjectionBudgetMs() {
+  const activeBet = hasOpenLocalBet();
+  if (safeModeProfile) return activeBet ? ROUND_SYNC_PROJECTION_SAFE_MS : ROUND_SYNC_PROJECTION_SAFE_MS + 40;
+  if (lowPowerProfile) return activeBet ? ROUND_SYNC_PROJECTION_LOW_POWER_MS : ROUND_SYNC_PROJECTION_LOW_POWER_MS + 40;
+  return activeBet ? ROUND_SYNC_PROJECTION_MS : ROUND_SYNC_PROJECTION_MS + 30;
+}
+
+function normalizeServerBetStatus(raw) {
+  const value = String(raw || "").trim().toLowerCase();
+  if (["placed", "cashed", "lost", "cancelled"].includes(value)) return value;
+  return "";
+}
+
+function applyWalletSnapshotFromGameState(data) {
+  if (!data?.wallet || typeof data.wallet !== "object") return;
+  const walletBalance = Number(data.wallet.balance);
+  if (Number.isFinite(walletBalance)) {
+    state.realBalance = walletBalance;
+    if (state.gameMode === "real") state.balance = walletBalance;
+  }
+  const bonusBalance = Number(data.wallet.bonusBalance);
+  if (Number.isFinite(bonusBalance)) state.bonusBalance = bonusBalance;
+  const bonusRollover = Number(data.wallet.bonusRolloverRemaining);
+  if (Number.isFinite(bonusRollover)) state.bonusRolloverRemaining = bonusRollover;
+  const bonusLockedBalance = Number(data.wallet.bonusLockedBalance);
+  if (Number.isFinite(bonusLockedBalance)) state.bonusLockedBalance = bonusLockedBalance;
+  const lockedBalance = Number(data.wallet.lockedBalance);
+  if (Number.isFinite(lockedBalance)) state.lockedBalance = lockedBalance;
+}
+
+function applyServerBetRowToLocalSlot(slot, row, opts = {}) {
+  const bet = state.bets[slot];
+  if (!bet) return "";
+  const localBetId = Number(bet.serverBetId);
+  const serverBetId = Number(row?.betId);
+  if (!Number.isInteger(localBetId) || localBetId <= 0 || serverBetId !== localBetId) return "";
+
+  const status = normalizeServerBetStatus(row?.status);
+  if (!status || status === "placed") return "";
+
+  const resolvedMultiplier = Number.isFinite(Number(row?.cashoutMultiplier)) && Number(row.cashoutMultiplier) >= 1
+    ? Number(row.cashoutMultiplier)
+    : (Number.isFinite(Number(bet.autoAt)) && Number(bet.autoAt) >= 1 ? Number(bet.autoAt) : 1);
+  const payout = Number.isFinite(Number(row?.payout))
+    ? Number(row.payout)
+    : Number((Number(bet.amount || 0) * resolvedMultiplier).toFixed(2));
+  const stakeAtRisk = round2(Math.max(0, Number(bet.remaining) || Number(bet.amount) || 0));
+
+  bet.cashingOut = false;
+  bet.manualCashoutRequestedAt = 0;
+  bet.serverBetId = null;
+  bet.remaining = 0;
+
+  if (status === "cashed") {
+    bet.cashedOut = true;
+    bet.payout = payout;
+    updateBetStatus(slot, `${opts.kindLabel || "Settled"} @ ${fmtMult(resolvedMultiplier)} => ${fmtMoney(payout)}`, "#31e49d");
+    if (opts.showCashedFeedback) {
+      animateBetCard(slot, "good");
+      ui.message.innerHTML = `<span class="good">${opts.kindLabel || "Cashout"} successful: Bet ${slot === 0 ? "A" : "B"} paid ${fmtMoney(payout)}.</span>`;
+      playSfx("cashout");
+      showCashoutPopup(payout, resolvedMultiplier, slot);
+    }
+    return status;
+  }
+
+  bet.cashedOut = false;
+  bet.payout = 0;
+  if (status === "cancelled") {
+    updateBetStatus(slot, "Bet cancelled", "#ffd37a");
+    if (opts.showLostFeedback) {
+      ui.message.innerHTML = '<span class="bad">Bet was cancelled before payout.</span>';
+    }
+    return status;
+  }
+
+  updateBetStatus(slot, `Lost ${fmtMoney(stakeAtRisk)}`, "#ff5f6d");
+  if (opts.showLostFeedback) {
+    animateBetCard(slot, "bad");
+    ui.message.innerHTML = '<span class="bad">Too late to cash out. The round has already ended.</span>';
+  }
+  return status;
+}
+
+function reconcileLocalBetsFromPlayerRows(rows, opts = {}) {
+  const result = new Map();
+  const playerRows = Array.isArray(rows) ? rows : [];
+  let changed = false;
+
+  state.bets.forEach((bet, slot) => {
+    const localBetId = Number(bet.serverBetId);
+    if (!Number.isInteger(localBetId) || localBetId <= 0) return;
+    const hit = playerRows.find((row) => Number(row?.betId) === localBetId);
+    if (!hit) return;
+    const status = applyServerBetRowToLocalSlot(slot, hit, opts);
+    if (!status) return;
+    result.set(slot, status);
+    changed = true;
+  });
+
+  if (changed) {
+    saveState();
+    updateUi();
+  }
+  return result;
+}
+
+async function reconcileLiveBetState(slot, opts = {}) {
+  const bet = state.bets[slot];
+  if (!bet || !Number.isInteger(Number(bet.serverBetId))) return "";
+  try {
+    const data = await apiJson("/api/game/state", { retries: 1, retryDelayMs: 120 });
+    syncMaintenanceStateFromPayload(data);
+    applyWalletSnapshotFromGameState(data);
+    lastRoundSyncAt = Date.now();
+    const statuses = reconcileLocalBetsFromPlayerRows(data?.playerBets, opts);
+    const round = data?.round;
+    if (round && Number.isInteger(Number(round.id))) {
+      state.round = Number(round.id);
+      lockDisplayedCapForRound(round.id, round.crashCap);
+      state.serverRoundStatus = typeof round.status === "string" ? round.status : state.serverRoundStatus;
+      if (state.serverRoundStatus === "crashed") {
+        const revealedCrash = Number(round.crashPoint);
+        if (Number.isFinite(revealedCrash) && revealedCrash >= 1) {
+          state.crashAt = round2(Math.max(1, revealedCrash));
+          state.multiplier = state.crashAt;
+          state.displayMultiplier = state.crashAt;
+        }
+        if (state.status !== "crashed" || Number(state.crashLockedRoundId) !== Number(round.id)) {
+          crashRound({ scheduleNext: false });
+        }
+      }
+    }
+    return statuses.get(slot) || "";
+  } catch {
+    return "";
+  }
+}
+
+function clearFeedbackScreenshotSelection() {
+  feedbackAttachmentFile = null;
+  if (feedbackAttachmentPreviewUrl) {
+    URL.revokeObjectURL(feedbackAttachmentPreviewUrl);
+    feedbackAttachmentPreviewUrl = "";
+  }
+  if (ui.feedbackScreenshot) ui.feedbackScreenshot.value = "";
+  if (ui.feedbackScreenshotPreview) {
+    ui.feedbackScreenshotPreview.hidden = true;
+    ui.feedbackScreenshotPreview.innerHTML = "";
+  }
+}
+
+function getFeedbackAttachmentKind(input) {
+  const mime = String(input || "").toLowerCase();
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("video/")) return "video";
+  return "";
+}
+
+function setFeedbackScreenshotPreview(file) {
+  feedbackAttachmentFile = file || null;
+  if (!ui.feedbackScreenshotPreview) return;
+  if (!feedbackAttachmentFile) {
+    ui.feedbackScreenshotPreview.hidden = true;
+    ui.feedbackScreenshotPreview.innerHTML = "";
+    return;
+  }
+  if (feedbackAttachmentPreviewUrl) {
+    URL.revokeObjectURL(feedbackAttachmentPreviewUrl);
+    feedbackAttachmentPreviewUrl = "";
+  }
+  const mime = String(feedbackAttachmentFile.type || "").toLowerCase();
+  const kind = getFeedbackAttachmentKind(mime);
+  const bytes = Math.max(0, Number(feedbackAttachmentFile.size) || 0);
+  const name = String(feedbackAttachmentFile.name || "").trim() || "attachment";
+  feedbackAttachmentPreviewUrl = URL.createObjectURL(feedbackAttachmentFile);
+
+  ui.feedbackScreenshotPreview.hidden = false;
+  ui.feedbackScreenshotPreview.innerHTML = "";
+
+  if (kind === "video") {
+    const video = document.createElement("video");
+    video.src = feedbackAttachmentPreviewUrl;
+    video.controls = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "metadata";
+    video.className = "feedback-attachment-preview-media";
+    ui.feedbackScreenshotPreview.append(video);
+  } else {
+    const img = document.createElement("img");
+    img.src = feedbackAttachmentPreviewUrl;
+    img.alt = "Feedback attachment preview";
+    img.loading = "lazy";
+    img.className = "feedback-attachment-preview-media";
+    ui.feedbackScreenshotPreview.append(img);
+  }
+
+  const meta = document.createElement("div");
+  meta.className = "feedback-screenshot-meta";
+  const kindLabel = kind === "video" ? "video" : "image";
+  meta.textContent = `Attached ${kindLabel}: ${name} (${fmtBytes(bytes)})`;
+
+  ui.feedbackScreenshotPreview.append(meta);
 }
 
 function loadScriptOnce(src) {
@@ -492,6 +944,12 @@ async function preloadRichVisualLibraries() {
   ]);
 }
 
+async function initNativeStreakEffects() {
+  if (!isNativeAppRuntime || nativeStreakFxReady) return;
+  const loaded = await loadScriptOnce("vendor/gsap.min.js");
+  nativeStreakFxReady = !!loaded && !!window.gsap;
+}
+
 function getReferralCodeFromUrl() {
   try {
     const url = new URL(window.location.href);
@@ -499,6 +957,35 @@ function getReferralCodeFromUrl() {
     return raw.length >= 6 ? raw : "";
   } catch {
     return "";
+  }
+}
+
+function getPromoCodeFromUrl() {
+  try {
+    const url = new URL(window.location.href);
+    const raw = String(url.searchParams.get("promo") || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "");
+    return raw.length >= 4 ? raw.slice(0, 24) : "";
+  } catch {
+    return "";
+  }
+}
+
+function setSignupReferralFieldLock(creating) {
+  if (!ui.loginReferralCode) return;
+  const inviteCode = getReferralCodeFromUrl();
+  const shouldLock = !!creating && !!inviteCode;
+  if (shouldLock) {
+    ui.loginReferralCode.value = inviteCode;
+  }
+  ui.loginReferralCode.readOnly = shouldLock;
+  ui.loginReferralCode.classList.toggle("input-locked", shouldLock);
+  ui.loginReferralCode.placeholder = shouldLock
+    ? "Referral code (auto-filled from invite link)"
+    : "Referral code (optional)";
+  if (shouldLock) {
+    ui.loginReferralCode.setAttribute("aria-readonly", "true");
+  } else {
+    ui.loginReferralCode.removeAttribute("aria-readonly");
   }
 }
 
@@ -625,6 +1112,8 @@ async function apiJson(path, options = {}) {
   const retries = Math.max(0, Number(options.retries ?? (method === "GET" ? 1 : 0)) || 0);
   const retryDelayMs = Math.max(80, Number(options.retryDelayMs) || 180);
   const timeoutMs = Math.max(2500, Number(options.timeoutMs) || 12000);
+  const requestBody = options.body;
+  const isFormDataBody = typeof FormData !== "undefined" && requestBody instanceof FormData;
   const retryStatuses = new Set(
     Array.isArray(options.retryOnStatuses) && options.retryOnStatuses.length
       ? options.retryOnStatuses.map((v) => Number(v))
@@ -633,17 +1122,23 @@ async function apiJson(path, options = {}) {
 
   let lastErr = null;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
+    const attemptStartedAt = Date.now();
     let timeoutId = null;
     try {
       const controller = new AbortController();
       timeoutId = setTimeout(() => controller.abort(new Error("timeout")), timeoutMs);
+      const headers = {
+        ...(options.headers || {}),
+      };
+      if (!isFormDataBody) {
+        headers["Content-Type"] = "application/json";
+      }
       const response = await fetch(path, {
         method,
-        headers: {
-          "Content-Type": "application/json",
-          ...(options.headers || {}),
-        },
-        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+        headers,
+        body: requestBody !== undefined
+          ? (isFormDataBody ? requestBody : JSON.stringify(requestBody))
+          : undefined,
         credentials: "same-origin",
         signal: controller.signal,
       });
@@ -657,6 +1152,16 @@ async function apiJson(path, options = {}) {
       }
 
       if (!response.ok) {
+        if (
+          Number(response.status) === 401
+          && typeof path === "string"
+          && path.startsWith("/api/")
+          && !path.startsWith("/api/admin/")
+          && path !== "/api/auth/login"
+          && path !== "/api/auth/signup"
+        ) {
+          handleUserAuthRequired("Authentication required. Please sign in to continue.");
+        }
         const retriable = retryStatuses.has(Number(response.status));
         if (retriable && attempt < retries) {
           await new Promise((resolve) => setTimeout(resolve, retryDelayMs * (attempt + 1)));
@@ -669,6 +1174,7 @@ async function apiJson(path, options = {}) {
         maybeCaptureAccountRestriction(err);
         throw err;
       }
+      noteNetworkPerformance(Date.now() - attemptStartedAt, false);
       return data;
     } catch (err) {
       if (timeoutId) clearTimeout(timeoutId);
@@ -688,6 +1194,7 @@ async function apiJson(path, options = {}) {
       } else {
         lastErr = err;
       }
+      noteNetworkPerformance(Date.now() - attemptStartedAt, true);
       if (attempt >= retries) break;
       const status = Number(lastErr?.status || 0);
       const retriable = !status || retryStatuses.has(status);
@@ -698,15 +1205,128 @@ async function apiJson(path, options = {}) {
   throw lastErr || new Error("Request failed");
 }
 
+let lastGlobalUiErrorAt = 0;
+let lastGlobalUiErrorMessage = "";
+function showGlobalUiError(message) {
+  if (!ui?.message) return;
+  const now = Date.now();
+  if (now - lastGlobalUiErrorAt < 1200) return;
+  lastGlobalUiErrorAt = now;
+  lastGlobalUiErrorMessage = String(message || "");
+  ui.message.innerHTML = `<span class="bad">${message}</span>`;
+}
+
+function clearGlobalUiError() {
+  if (!ui?.message) return;
+  if (!lastGlobalUiErrorMessage) return;
+  const current = String(ui.message.textContent || "");
+  if (!current.includes("Reconnecting") && !current.includes("temporary app error")) {
+    lastGlobalUiErrorMessage = "";
+    return;
+  }
+  if (state.status === "running") {
+    ui.message.textContent = "Session in progress.";
+  } else if (state.status === "waiting") {
+    ui.message.textContent = "Place entries before the session starts.";
+  } else {
+    ui.message.textContent = "";
+  }
+  lastGlobalUiErrorMessage = "";
+}
+
+async function handleUserAuthRequired(message = "Authentication required. Please sign in to continue.") {
+  clearDepositStatusPoll();
+  try {
+    const response = await fetch("/api/auth/me", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    const me = await response.json().catch(() => null);
+    if (response.ok && me && me.authenticated && me.user) {
+      await applyAuthMeSession(me, { greeting: `Welcome back, ${me.user.phone}.` });
+      return;
+    }
+  } catch {
+    // Fall through to interactive login.
+  }
+  clearSavedLogin();
+  setAuthState(false);
+  setAuthMode("login");
+  setLoginStatus(message, "#ffb3b3");
+  document.body.classList.add("login-open");
+}
+
+function setWebUpdateBanner(open, text = "") {
+  void open;
+  void text;
+}
+
+function wireServiceWorkerUpdateFlow(registration) {
+  if (!registration) return;
+  swRegistrationRef = registration;
+
+  if (registration.waiting) {
+    registration.waiting.postMessage({ type: "SKIP_WAITING" });
+  }
+
+  registration.addEventListener("updatefound", () => {
+    const worker = registration.installing;
+    if (!worker) return;
+    worker.addEventListener("statechange", () => {
+      if (worker.state === "installed" && navigator.serviceWorker.controller) {
+        worker.postMessage({ type: "SKIP_WAITING" });
+      }
+    });
+  });
+
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (swControllerReloadPending) return;
+    swControllerReloadPending = true;
+    window.location.reload();
+  });
+}
+
+window.addEventListener("unhandledrejection", (event) => {
+  const raw = String(event?.reason?.message || event?.reason || "");
+  if (!raw) return;
+  if (raw.toLowerCase().includes("aborted")) return;
+  showGlobalUiError(`Connection issue: ${raw}. Reconnecting...`);
+});
+
+window.addEventListener("error", (_event) => {
+  showGlobalUiError("A temporary app error occurred. Please retry.");
+});
+
 function applyMusicUi() {
   if (!ui.musicToggle) return;
   const isOn = !state.musicMuted;
   if (ui.musicToggleLabel) {
-    ui.musicToggleLabel.textContent = `Sound ${isOn ? "On" : "Off"}`;
+    ui.musicToggleLabel.textContent = "Sound";
   } else {
-    ui.musicToggle.textContent = `Music: ${isOn ? "On" : "Off"}`;
+    ui.musicToggle.textContent = "Sound";
   }
+  ui.musicToggle.classList.toggle("is-muted", !isOn);
+  ui.musicToggle.setAttribute("aria-label", isOn ? "Mute all sound" : "Unmute all sound");
+  ui.musicToggle.title = isOn ? "Sound On" : "Sound Off";
   ui.musicToggle.setAttribute("aria-pressed", String(!isOn));
+}
+
+function getAllAudioTracks() {
+  const tracks = [];
+  if (audio.music) tracks.push(audio.music);
+  if (audio.rhythm) tracks.push(audio.rhythm);
+  Object.values(audio.sfx || {}).forEach((track) => {
+    if (track) tracks.push(track);
+  });
+  return tracks;
+}
+
+function applyGlobalAudioMute() {
+  const muted = !!state.musicMuted;
+  getAllAudioTracks().forEach((track) => {
+    track.muted = muted;
+  });
 }
 
 function startAudioLoops() {
@@ -775,12 +1395,14 @@ function initAudio() {
   audio.sfx.start.preload = lowPowerProfile ? "none" : "auto";
   audio.sfx.start.volume = 0.2;
 
+  applyGlobalAudioMute();
   bindAudioUnlock();
   applyMusicUi();
 }
 
 function playSfx(name) {
-  if (!audio.unlocked) return;
+  if (!audio.unlocked || state.musicMuted) return;
+  if (name !== "crash") return; // keep only crash sound; suppress activity SFX
   const sound = audio.sfx[name];
   if (!sound) return;
   sound.currentTime = 0;
@@ -792,9 +1414,9 @@ function playSfx(name) {
 function toggleMusicMute() {
   state.musicMuted = !state.musicMuted;
   applyMusicUi();
+  applyGlobalAudioMute();
   saveState();
 
-  if (!audio.music) return;
   if (state.musicMuted) {
     stopAudioLoops();
     return;
@@ -815,6 +1437,19 @@ function handleAudioAppVisibility(active) {
   if (!state.musicMuted) startAudioLoops();
 }
 
+function handleRuntimeVisibilityChange(isVisible) {
+  handleAudioAppVisibility(!!isVisible);
+  if (!gameStarted) return;
+  if (state.maintenanceActive) return;
+  if (riskSyncTimer) clearTimeout(riskSyncTimer);
+  if (isVisible) {
+    scheduleRoundSync(140);
+    syncRiskPauseState().catch(() => {});
+    return;
+  }
+  scheduleRoundSync(2200);
+}
+
 async function bindNativeAppLifecycle() {
   if (nativeAppLifecycleBound) return;
   if (!isNativeAppRuntime || !window.Capacitor?.Plugins?.App) return;
@@ -822,14 +1457,16 @@ async function bindNativeAppLifecycle() {
   const appPlugin = window.Capacitor.Plugins.App;
   try {
     await appPlugin.addListener("appStateChange", ({ isActive }) => {
-      handleAudioAppVisibility(!!isActive);
+      handleRuntimeVisibilityChange(!!isActive);
     });
     await appPlugin.addListener("pause", () => {
-      handleAudioAppVisibility(false);
+      handleRuntimeVisibilityChange(false);
     });
     await appPlugin.addListener("resume", () => {
-      handleAudioAppVisibility(true);
+      handleRuntimeVisibilityChange(true);
       checkForNativeAppUpdate({ silent: true }).catch(() => {});
+      maybeShowNativeNotificationPrompt().catch(() => {});
+      maybeScheduleNativeRetentionReminders().catch(() => {});
     });
   } catch {
     // Ignore optional native lifecycle listener failures.
@@ -841,13 +1478,14 @@ function bindBrowserVisibilityAudioLifecycle() {
   if (browserVisibilityLifecycleBound) return;
   browserVisibilityLifecycleBound = true;
   document.addEventListener("visibilitychange", () => {
-    handleAudioAppVisibility(!document.hidden);
+    handleRuntimeVisibilityChange(!document.hidden);
   });
   window.addEventListener("pagehide", () => {
-    handleAudioAppVisibility(false);
+    handleRuntimeVisibilityChange(false);
+    saveState({ immediate: true });
   });
   window.addEventListener("pageshow", () => {
-    handleAudioAppVisibility(!document.hidden);
+    handleRuntimeVisibilityChange(!document.hidden);
   });
 }
 
@@ -862,15 +1500,65 @@ async function unregisterPwaServiceWorkers() {
   }
 }
 
+async function forceWebServiceWorkerReset() {
+  if (isNativeAppRuntime) return;
+  if (!("serviceWorker" in navigator)) return;
+  try {
+    if (localStorage.getItem(WEB_SW_RESET_KEY)) return;
+    localStorage.setItem(WEB_SW_RESET_KEY, "1");
+    const didUnregister = await unregisterPwaServiceWorkers();
+    if (didUnregister) {
+      window.location.reload();
+    }
+  } catch {
+    // Ignore reset failures.
+  }
+}
+
 function sanitizeBetAmount(value) {
   if (!Number.isFinite(value)) return NaN;
-  return clamp(Math.round(value), 1, MAX_BET_PER_SLOT);
+  return clamp(Math.round(value), MIN_STAKE_KES, MAX_BET_PER_SLOT);
 }
 
 function setLoginStatus(text, color = "#9cb0cf") {
   if (!ui.loginStatus) return;
   ui.loginStatus.textContent = text;
   ui.loginStatus.style.color = color;
+}
+
+function fmtLockCountdown(seconds) {
+  const total = Math.max(0, Math.ceil(Number(seconds) || 0));
+  const minutes = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${minutes}:${String(secs).padStart(2, "0")}`;
+}
+
+function clearLoginLockCountdown() {
+  if (loginLockCountdownTimer) {
+    clearInterval(loginLockCountdownTimer);
+    loginLockCountdownTimer = null;
+  }
+  loginLockUnlockAtMs = 0;
+  if (ui.loginBtn) ui.loginBtn.disabled = false;
+}
+
+function startLoginLockCountdown(retryAfterSec, prefix = "Login temporarily locked.") {
+  const lockSeconds = Math.max(1, Math.ceil(Number(retryAfterSec) || 0));
+  clearLoginLockCountdown();
+  loginLockUnlockAtMs = Date.now() + lockSeconds * 1000;
+  const render = () => {
+    const remainingSec = Math.max(0, Math.ceil((loginLockUnlockAtMs - Date.now()) / 1000));
+    if (remainingSec <= 0) {
+      clearLoginLockCountdown();
+      if (ui.loginBtn) ui.loginBtn.disabled = false;
+      setLoginStatus("Login unlocked. You can try again now.", "#9ad9ff");
+      return;
+    }
+    setLoginStatus(`${prefix} Try again in ${fmtLockCountdown(remainingSec)}.`, "#ffd38f");
+  };
+  if (ui.loginBtn) ui.loginBtn.disabled = true;
+  render();
+  loginLockCountdownTimer = setInterval(render, 1000);
 }
 
 function isAuthenticated() {
@@ -976,16 +1664,21 @@ function refreshModeUi() {
   const canUseWithdraw = !restricted && isReal && isAuthenticated();
   if (ui.depositBtn) ui.depositBtn.disabled = !canUseDeposit || state.depositProcessing;
   if (ui.depositAmount) ui.depositAmount.disabled = !canUseDeposit || state.depositProcessing;
+  if (ui.accountDepositBtn) ui.accountDepositBtn.disabled = !canUseDeposit || state.depositProcessing;
+  if (ui.accountDepositAmount) ui.accountDepositAmount.disabled = !canUseDeposit || state.depositProcessing;
   if (ui.withdrawBtn) ui.withdrawBtn.disabled = !canUseWithdraw;
   if (ui.withdrawAmount) ui.withdrawAmount.disabled = !canUseWithdraw;
   if (ui.accountWithdrawBtn) ui.accountWithdrawBtn.disabled = !canUseWithdraw;
   if (ui.accountWithdrawAmount) ui.accountWithdrawAmount.disabled = !canUseWithdraw;
   if (ui.notificationsToggle) ui.notificationsToggle.disabled = restricted;
+  if (ui.streakToggle) ui.streakToggle.disabled = restricted;
   if (ui.notificationsMarkAllBtn) ui.notificationsMarkAllBtn.disabled = restricted || state.notificationsUnread <= 0;
   if (ui.modeRealBtn) ui.modeRealBtn.disabled = restricted;
   if (ui.feedbackSendBtn) ui.feedbackSendBtn.disabled = false;
   if (ui.feedbackType) ui.feedbackType.disabled = false;
   if (ui.feedbackContact) ui.feedbackContact.disabled = false;
+  if (ui.feedbackScreenshot) ui.feedbackScreenshot.disabled = false;
+  if (ui.feedbackScreenshotClearBtn) ui.feedbackScreenshotClearBtn.disabled = false;
   if (ui.feedbackMessage) ui.feedbackMessage.disabled = false;
   if (ui.feedbackRefreshBtn) ui.feedbackRefreshBtn.disabled = !isAuthenticated();
   if (ui.feedbackClearBtn) ui.feedbackClearBtn.disabled = !isAuthenticated();
@@ -1003,6 +1696,9 @@ function refreshModeUi() {
     if (ui.growthShareXBtn) ui.growthShareXBtn.disabled = true;
     if (ui.growthApplyBtn) ui.growthApplyBtn.disabled = true;
     if (ui.growthApplyCode) ui.growthApplyCode.disabled = true;
+    if (ui.streakClaimBtn) ui.streakClaimBtn.disabled = true;
+    if (ui.streakRedeemBtn) ui.streakRedeemBtn.disabled = true;
+    if (ui.streakRedeemPoints) ui.streakRedeemPoints.disabled = true;
     const note = String(state.accountRestriction?.message || "").trim()
       || "Account is under review. You can only report an issue for now.";
     setDepositStatus(note, "#ffd38f");
@@ -1027,6 +1723,9 @@ function refreshModeUi() {
   if (ui.growthShareXBtn) ui.growthShareXBtn.disabled = !isAuthenticated();
   if (ui.growthApplyBtn) ui.growthApplyBtn.disabled = !isAuthenticated();
   if (ui.growthApplyCode) ui.growthApplyCode.disabled = !isAuthenticated();
+  if (ui.streakClaimBtn) ui.streakClaimBtn.disabled = !isAuthenticated();
+  if (ui.streakRedeemBtn) ui.streakRedeemBtn.disabled = !isAuthenticated();
+  if (ui.streakRedeemPoints) ui.streakRedeemPoints.disabled = !isAuthenticated();
   if (!canUseWithdraw) {
     if (isReal) setDepositStatus(`Minimum deposit is KES ${MIN_DEPOSIT_KES}.`);
     else setDepositStatus("Demo wallet top-up (virtual funds).");
@@ -1130,6 +1829,7 @@ async function fetchGlobalCrashHistory(limit = CRASH_HISTORY_PREVIEW_COUNT) {
       .slice(0, MAX_CRASH_HISTORY_ITEMS);
     if (!values.length) return false;
     state.history = values;
+    seedTickerValues();
     renderCrashHistory();
     renderTicker();
     return true;
@@ -1144,9 +1844,15 @@ async function registerPwaServiceWorker() {
     serviceWorkerReady = false;
     return false;
   }
+  if (!isNativeAppRuntime && DISABLE_WEB_SERVICE_WORKER) {
+    await unregisterPwaServiceWorkers();
+    serviceWorkerReady = false;
+    return false;
+  }
   if (!("serviceWorker" in navigator)) return false;
   try {
-    await navigator.serviceWorker.register("/service-worker.js", { scope: "/" });
+    const reg = await navigator.serviceWorker.register("/service-worker.js", { scope: "/" });
+    wireServiceWorkerUpdateFlow(reg);
     serviceWorkerReady = true;
     return true;
   } catch {
@@ -1178,7 +1884,7 @@ async function handleInstallAppClick() {
   const ua = String(navigator.userAgent || "").toLowerCase();
   const android = ua.includes("android");
   if (android) {
-    updateInstallCta("Open browser menu and tap 'Install app' / 'Add to Home screen'.", "#9ad9ff");
+    updateInstallCta("Open browser menu and tap 'Install app' for home-screen access.", "#9ad9ff");
   } else {
     updateInstallCta("Android app install is available on Android Chrome/Edge.", "#ffd6a3");
   }
@@ -1212,8 +1918,44 @@ function updateConnectivityState() {
   if (ui.offlineBanner) {
     ui.offlineBanner.hidden = !offline;
   }
+  if (offline) {
+    setSlowNetworkBanner(false);
+  }
   if (isNativeAppRuntime && ui.appBootStatus && ui.appBootSplash && !ui.appBootSplash.hidden && offline) {
     setBootStatus("You are offline. Connect to the internet...");
+  }
+}
+
+function setSlowNetworkBanner(show, message = "Connection is slow. Live updates may delay.") {
+  const next = !!show && navigator.onLine !== false;
+  slowNetworkVisible = next;
+  if (!ui.slowNetworkBanner) return;
+  if (next) {
+    ui.slowNetworkBanner.textContent = String(message || "Connection is slow. Live updates may delay.");
+  }
+  ui.slowNetworkBanner.hidden = !next;
+}
+
+function noteNetworkPerformance(durationMs, hadNetworkError = false) {
+  if (navigator.onLine === false) {
+    setSlowNetworkBanner(false);
+    return;
+  }
+  const duration = Math.max(0, Number(durationMs) || 0);
+  if (hadNetworkError || duration >= SLOW_NETWORK_LATENCY_MS) {
+    slowNetworkHoldUntil = Date.now() + SLOW_NETWORK_HOLD_MS;
+    slowNetworkFastSamples = 0;
+    setSlowNetworkBanner(true);
+    return;
+  }
+  if (!slowNetworkVisible) return;
+  if (duration <= SLOW_NETWORK_RECOVERY_LATENCY_MS) {
+    slowNetworkFastSamples += 1;
+  } else {
+    slowNetworkFastSamples = 0;
+  }
+  if (Date.now() >= slowNetworkHoldUntil && slowNetworkFastSamples >= 3) {
+    setSlowNetworkBanner(false);
   }
 }
 
@@ -1228,6 +1970,47 @@ function compareVersionName(current, next) {
     if (bv < av) return -1;
   }
   return 0;
+}
+
+function readPendingNativeUpdate() {
+  if (!isNativeAppRuntime) return null;
+  try {
+    const raw = localStorage.getItem(NATIVE_APP_UPDATE_PENDING_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      versionCode: Number(parsed.versionCode || 0),
+      versionName: String(parsed.versionName || "").trim(),
+      phase: String(parsed.phase || "await_restart"),
+      armedAt: Number(parsed.armedAt || 0),
+      startedAt: Number(parsed.startedAt || 0),
+      updatedAt: Number(parsed.updatedAt || 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writePendingNativeUpdate(next) {
+  if (!isNativeAppRuntime) return;
+  try {
+    if (!next || typeof next !== "object") {
+      localStorage.removeItem(NATIVE_APP_UPDATE_PENDING_KEY);
+      return;
+    }
+    const payload = {
+      versionCode: Number(next.versionCode || 0),
+      versionName: String(next.versionName || "").trim(),
+      phase: String(next.phase || "await_restart"),
+      armedAt: Number(next.armedAt || Date.now()),
+      startedAt: Number(next.startedAt || 0),
+      updatedAt: Date.now(),
+    };
+    localStorage.setItem(NATIVE_APP_UPDATE_PENDING_KEY, JSON.stringify(payload));
+  } catch {
+    // no-op
+  }
 }
 
 async function getNativeAppBuildInfo() {
@@ -1276,6 +2059,18 @@ function renderAppUpdateModal(updateMeta, currentBuild) {
   setAppUpdateModalOpen(true);
 }
 
+async function forceNativeAppUpdateNow() {
+  setBootSplashVisible(true);
+  setBootStatus("Critical update required. Downloading update...");
+  const ok = await installNativeAppUpdateNow();
+  if (!ok) {
+    setBootStatus("Update download failed. Reopen app and try again.");
+    return false;
+  }
+  setBootStatus("Update downloaded. Installer is launching...");
+  return true;
+}
+
 async function checkForNativeAppUpdate(opts = {}) {
   if (!isNativeAppRuntime) return false;
   const silent = opts.silent !== false;
@@ -1295,7 +2090,11 @@ async function checkForNativeAppUpdate(opts = {}) {
     const newerByCode = Number.isFinite(latestCode) && latestCode > currentCode;
     const newerByName = compareVersionName(currentName, latestName) > 0;
     const blockedByMinRequired = Number.isFinite(minRequiredCode) && minRequiredCode > currentCode;
-    if (!newerByCode && !newerByName && !blockedByMinRequired) return false;
+    if (!newerByCode && !newerByName && !blockedByMinRequired) {
+      writePendingNativeUpdate(null);
+      nativeUpdateArmedThisSession = false;
+      return false;
+    }
 
     appUpdateInfo = {
       versionCode: latestCode,
@@ -1308,6 +2107,72 @@ async function checkForNativeAppUpdate(opts = {}) {
       minRequiredVersionCode: minRequiredCode,
     };
     renderAppUpdateModal(appUpdateInfo, currentBuild);
+
+    const pending = readPendingNativeUpdate();
+    const samePending = pending
+      && (
+        (Number.isFinite(appUpdateInfo.versionCode) && appUpdateInfo.versionCode > 0 && pending.versionCode === appUpdateInfo.versionCode)
+        || (pending.versionName && pending.versionName === appUpdateInfo.versionName)
+      );
+    const shouldAutoOnReopen = true;
+
+    if (shouldAutoOnReopen) {
+      if (!samePending) {
+        writePendingNativeUpdate({
+          versionCode: appUpdateInfo.versionCode,
+          versionName: appUpdateInfo.versionName,
+          phase: "await_restart",
+          armedAt: Date.now(),
+        });
+        nativeUpdateArmedThisSession = true;
+        if (ui.appUpdateStatus) {
+          ui.appUpdateStatus.textContent = appUpdateInfo.forceUpdate
+            ? "Update required. Restart the app once. Download will start automatically on next launch."
+            : "Update armed. Reopen app once to start automatic download.";
+          ui.appUpdateStatus.style.color = appUpdateInfo.forceUpdate ? "#ffd6a3" : "#9ad9ff";
+        }
+        return true;
+      }
+
+      if (!nativeUpdateArmedThisSession && samePending && pending.phase === "await_restart") {
+        writePendingNativeUpdate({
+          ...pending,
+          versionCode: appUpdateInfo.versionCode,
+          versionName: appUpdateInfo.versionName,
+          phase: "downloading",
+          startedAt: Date.now(),
+        });
+        if (ui.appUpdateStatus) {
+          ui.appUpdateStatus.textContent = "Restart detected. Starting automatic update download...";
+          ui.appUpdateStatus.style.color = "#8df4ba";
+        }
+        const ok = appUpdateInfo.forceUpdate
+          ? await forceNativeAppUpdateNow()
+          : await installNativeAppUpdateNow();
+        if (ok) {
+          writePendingNativeUpdate({
+            versionCode: appUpdateInfo.versionCode,
+            versionName: appUpdateInfo.versionName,
+            phase: "installer_handoff",
+            startedAt: Date.now(),
+          });
+        } else {
+          writePendingNativeUpdate({
+            versionCode: appUpdateInfo.versionCode,
+            versionName: appUpdateInfo.versionName,
+            phase: "await_restart",
+            armedAt: Date.now(),
+          });
+          nativeUpdateArmedThisSession = true;
+        }
+        return true;
+      }
+    }
+
+    if (appUpdateInfo.forceUpdate) {
+      return true;
+    }
+
     return true;
   } catch (err) {
     if (!silent && ui.appUpdateStatus) {
@@ -1326,13 +2191,38 @@ function scheduleNativeAppUpdateChecks() {
   }, APP_UPDATE_CHECK_MS);
 }
 
+async function triggerNativeApkInstaller(href, blobUrl = "") {
+  if (!isNativeAppRuntime) return false;
+  const targetUrl = String(blobUrl || href || "").trim();
+  if (!targetUrl) return false;
+  try {
+    if (window.Capacitor?.Plugins?.App?.openUrl) {
+      await window.Capacitor.Plugins.App.openUrl({ url: targetUrl });
+      return true;
+    }
+  } catch {
+    // fall through to direct location handoff
+  }
+  try {
+    window.location.assign(targetUrl);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function installNativeAppUpdateNow() {
-  if (!appUpdateInfo?.apkUrl || appUpdateDownloading) return;
+  if (!appUpdateInfo?.apkUrl || appUpdateDownloading) return false;
   appUpdateDownloading = true;
   const href = new URL(appUpdateInfo.apkUrl, window.location.origin).toString();
+  const downloadStartedAt = Date.now();
+  const versionLabel = String(appUpdateInfo.versionName || "").trim();
+  const expectedSize = Math.max(0, Number(appUpdateInfo.apkSizeBytes || 0));
   if (ui.appUpdateNow) ui.appUpdateNow.disabled = true;
   if (ui.appUpdateStatus) {
-    ui.appUpdateStatus.textContent = "Starting update download...";
+    ui.appUpdateStatus.textContent = expectedSize > 0
+      ? `Starting update ${versionLabel ? `v${versionLabel} ` : ""}(${fmtBytes(expectedSize)})...`
+      : `Starting update ${versionLabel ? `v${versionLabel}` : "download"}...`;
     ui.appUpdateStatus.style.color = "#8df4ba";
   }
   try {
@@ -1343,53 +2233,137 @@ async function installNativeAppUpdateNow() {
       const blob = await res.blob();
       if (appUpdateDownloadedBlobUrl) URL.revokeObjectURL(appUpdateDownloadedBlobUrl);
       appUpdateDownloadedBlobUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = appUpdateDownloadedBlobUrl;
-      a.download = "crashlift-update.apk";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      const elapsedSec = Math.max(0.2, (Date.now() - downloadStartedAt) / 1000);
+      const avgSpeedBps = blob.size / elapsedSec;
       if (ui.appUpdateStatus) {
-        ui.appUpdateStatus.textContent = "Download complete. Open the APK from your Downloads folder to install.";
+        ui.appUpdateStatus.textContent = `Download complete (${fmtBytes(blob.size)}). Installer opens in 5s.`;
+        ui.appUpdateStatus.style.color = "#ffd6a3";
       }
-      return;
+      await new Promise((resolve) => {
+        let remaining = 5;
+        const tick = () => {
+          if (ui.appUpdateStatus) {
+            ui.appUpdateStatus.textContent = `Download complete (${fmtBytes(blob.size)}). Installer opens in ${remaining}s.`;
+          }
+          if (remaining <= 0) {
+            resolve();
+            return;
+          }
+          remaining -= 1;
+          setTimeout(tick, 1000);
+        };
+        tick();
+      });
+      const opened = await triggerNativeApkInstaller(href, appUpdateDownloadedBlobUrl);
+      if (!opened) {
+        const a = document.createElement("a");
+        a.href = appUpdateDownloadedBlobUrl;
+        a.download = "crashlift-update.apk";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      if (ui.appUpdateStatus) {
+        ui.appUpdateStatus.textContent = opened
+          ? `Download complete (${fmtBytes(blob.size)} in ${fmtEta(elapsedSec)} at ${fmtRate(avgSpeedBps)}). Installer launched.`
+          : `Download complete (${fmtBytes(blob.size)} in ${fmtEta(elapsedSec)} at ${fmtRate(avgSpeedBps)}). Installer handoff started.`;
+      }
+      writePendingNativeUpdate({
+        versionCode: Number(appUpdateInfo?.versionCode || 0),
+        versionName: String(appUpdateInfo?.versionName || ""),
+        phase: "installer_handoff",
+        startedAt: downloadStartedAt,
+      });
+      return true;
     }
     const reader = res.body.getReader();
     const chunks = [];
     let received = 0;
+    let lastUiPaintAt = 0;
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       if (value) {
         chunks.push(value);
         received += value.length;
-        if (ui.appUpdateStatus) {
+        const now = Date.now();
+        if (ui.appUpdateStatus && (now - lastUiPaintAt >= 180 || (total > 0 && received >= total))) {
+          lastUiPaintAt = now;
           const percent = total > 0 ? Math.min(100, Math.round((received / total) * 100)) : null;
+          const elapsedSec = Math.max(0.2, (now - downloadStartedAt) / 1000);
+          const avgSpeedBps = received / elapsedSec;
+          const etaSec = total > 0 && avgSpeedBps > 0 ? Math.max(0, (total - received) / avgSpeedBps) : null;
+          const downloaded = total > 0
+            ? `${fmtBytes(received)} / ${fmtBytes(total)}`
+            : fmtBytes(received);
           ui.appUpdateStatus.textContent = percent === null
-            ? `Downloading update... ${fmtBytes(received)}`
-            : `Downloading update... ${percent}% (${fmtBytes(received)} / ${fmtBytes(total)})`;
+            ? `Downloading update... ${downloaded} • ${fmtRate(avgSpeedBps)}`
+            : `Downloading update... ${percent}% • ${downloaded} • ${fmtRate(avgSpeedBps)} • ETA ${etaSec === null ? "--" : fmtEta(etaSec)}`;
         }
       }
     }
     const blob = new Blob(chunks, { type: "application/vnd.android.package-archive" });
     if (appUpdateDownloadedBlobUrl) URL.revokeObjectURL(appUpdateDownloadedBlobUrl);
     appUpdateDownloadedBlobUrl = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = appUpdateDownloadedBlobUrl;
-    a.download = "crashlift-update.apk";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    const elapsedSec = Math.max(0.2, (Date.now() - downloadStartedAt) / 1000);
+    const avgSpeedBps = received / elapsedSec;
     if (ui.appUpdateStatus) {
-      ui.appUpdateStatus.textContent = "Download complete. Open the APK from your Downloads folder to install.";
+      ui.appUpdateStatus.textContent = `Download complete (${fmtBytes(received)}). Installer opens in 5s.`;
+      ui.appUpdateStatus.style.color = "#ffd6a3";
+    }
+    await new Promise((resolve) => {
+      let remaining = 5;
+      const tick = () => {
+        if (ui.appUpdateStatus) {
+          ui.appUpdateStatus.textContent = `Download complete (${fmtBytes(received)}). Installer opens in ${remaining}s.`;
+        }
+        if (remaining <= 0) {
+          resolve();
+          return;
+        }
+        remaining -= 1;
+        setTimeout(tick, 1000);
+      };
+      tick();
+    });
+    const opened = await triggerNativeApkInstaller(href, appUpdateDownloadedBlobUrl);
+    if (!opened) {
+      const a = document.createElement("a");
+      a.href = appUpdateDownloadedBlobUrl;
+      a.download = "crashlift-update.apk";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    if (ui.appUpdateStatus) {
+      ui.appUpdateStatus.textContent = opened
+        ? `Download complete (${fmtBytes(received)} in ${fmtEta(elapsedSec)} at ${fmtRate(avgSpeedBps)}). Installer launched.`
+        : `Download complete (${fmtBytes(received)} in ${fmtEta(elapsedSec)} at ${fmtRate(avgSpeedBps)}). Installer handoff started.`;
       ui.appUpdateStatus.style.color = "#8df4ba";
     }
+    writePendingNativeUpdate({
+      versionCode: Number(appUpdateInfo?.versionCode || 0),
+      versionName: String(appUpdateInfo?.versionName || ""),
+      phase: "installer_handoff",
+      startedAt: downloadStartedAt,
+    });
+    return true;
   } catch (err) {
     if (ui.appUpdateStatus) {
-      ui.appUpdateStatus.textContent = `${err?.message || "Download failed"}. Opening direct download link...`;
+      ui.appUpdateStatus.textContent = `${err?.message || "Download failed"}. Retrying installer handoff...`;
       ui.appUpdateStatus.style.color = "#ffcc8a";
     }
-    window.location.assign(href);
+    const fallback = await triggerNativeApkInstaller(href);
+    if (!fallback) {
+      writePendingNativeUpdate({
+        versionCode: Number(appUpdateInfo?.versionCode || 0),
+        versionName: String(appUpdateInfo?.versionName || ""),
+        phase: "await_restart",
+        armedAt: Date.now(),
+      });
+      nativeUpdateArmedThisSession = true;
+    }
+    return fallback;
   } finally {
     appUpdateDownloading = false;
     if (ui.appUpdateNow) ui.appUpdateNow.disabled = false;
@@ -1427,6 +2401,31 @@ function clearSavedLogin() {
 function normalizePhoneKey(phone) {
   const normalized = normalizeMpesaPhone(phone);
   return normalized ? normalized.toLowerCase() : "";
+}
+
+function nativeNoticeCursorStorageKey(phone) {
+  const key = normalizePhoneKey(phone || state.currentUser);
+  return key ? `${NATIVE_NOTICE_CURSOR_PREFIX}${key}` : `${NATIVE_NOTICE_CURSOR_PREFIX}guest`;
+}
+
+function loadNativeNoticeCursor(phone) {
+  try {
+    const raw = localStorage.getItem(nativeNoticeCursorStorageKey(phone));
+    const value = Number(raw);
+    return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function persistNativeNoticeCursor(value, phone) {
+  const cursor = Number(value);
+  if (!Number.isFinite(cursor) || cursor <= 0) return;
+  try {
+    localStorage.setItem(nativeNoticeCursorStorageKey(phone), String(Math.floor(cursor)));
+  } catch {
+    // Ignore storage write failures.
+  }
 }
 
 function loadAccounts() {
@@ -1499,27 +2498,297 @@ function togglePasswordVisibility(inputEl, toggleEl, labelText = "password") {
 }
 
 function setAuthMode(mode) {
-  authMode = mode === "create" ? "create" : "login";
+  clearLoginLockCountdown();
+  authMode = mode === "create" ? "create" : mode === "reset" ? "reset" : "login";
   const creating = authMode === "create";
+  const resetting = authMode === "reset";
   document.body.classList.toggle("auth-create-mode", creating);
-  if (ui.loginModeTitle) ui.loginModeTitle.textContent = creating ? "Create Account" : "Welcome Back";
+  document.body.classList.toggle("auth-reset-mode", resetting);
+  if (ui.loginModeTitle) ui.loginModeTitle.textContent = creating
+    ? "Create Account"
+    : resetting
+      ? "Reset Password"
+      : "Welcome Back";
   if (ui.loginCopy) ui.loginCopy.textContent = creating
-    ? "Create an account using your valid phone number."
-    : "Sign in with your phone number and password.";
-  if (ui.loginBtn) ui.loginBtn.textContent = creating ? "Create Account" : "Login";
-  if (ui.authModeToggle) ui.authModeToggle.textContent = creating ? "Back to login" : "Create account";
+    ? `Create an account using your valid phone number. Password must be at least ${USER_PASSWORD_MIN_LEN} characters. Referral or promo code is optional.`
+    : resetting
+      ? `Enter your registered phone, request an OTP, and set a new password (min ${USER_PASSWORD_MIN_LEN} chars).`
+      : "Sign in with your phone number and password.";
+  if (ui.loginBtn) ui.loginBtn.textContent = creating
+    ? "Create Account"
+    : resetting
+      ? "Reset Password"
+      : "Login";
+  if (ui.authModeToggle) ui.authModeToggle.textContent = (creating || resetting) ? "Back to login" : "Create account";
+  if (ui.loginPassword) ui.loginPassword.autocomplete = (creating || resetting) ? "new-password" : "current-password";
   if (ui.loginConfirmPassword) ui.loginConfirmPassword.value = "";
   if (ui.loginReferralCode && !creating) ui.loginReferralCode.value = "";
-  if (ui.loginReferralCode && creating && !ui.loginReferralCode.value) {
-    const inviteCode = getReferralCodeFromUrl();
-    if (inviteCode) ui.loginReferralCode.value = inviteCode;
+  if (ui.loginPromoCode && !creating) ui.loginPromoCode.value = "";
+  if (ui.loginRecoveryPin) ui.loginRecoveryPin.value = "";
+  setSignupReferralFieldLock(creating);
+  if (ui.loginPromoCode && creating && !ui.loginPromoCode.value) {
+    const promoCode = getPromoCodeFromUrl();
+    if (promoCode) ui.loginPromoCode.value = promoCode;
+  }
+  if (ui.forgotPasswordBtn) ui.forgotPasswordBtn.hidden = creating || resetting;
+  if (ui.loginPasswordRequirements) {
+    ui.loginPasswordRequirements.textContent = `Password requirement: minimum ${USER_PASSWORD_MIN_LEN} characters.`;
   }
   resetAuthPasswordVisibility();
+}
+
+function downloadRecoveryPinBackup(phone, recoveryPin) {
+  const pin = String(recoveryPin || "").replace(/\D/g, "");
+  if (!/^\d{6}$/.test(pin)) return false;
+  const now = new Date();
+  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
+  const safePhone = String(phone || "account").replace(/[^\d]/g, "").slice(-10) || "account";
+  const filename = `crashlift-recovery-pin-${safePhone}-${stamp}.txt`;
+  const content = [
+    "CrashLift Account Recovery Backup",
+    "",
+    `Phone: ${phone || "-"}`,
+    `Recovery backup code: ${pin}`,
+    `Generated: ${now.toISOString()}`,
+    "",
+    "Keep this file private and offline.",
+    "Use this PIN when resetting your password.",
+  ].join("\n");
+  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  return true;
+}
+
+function setRecoveryFileModalOpen(open, phone = "", downloaded = true) {
+  const shouldOpen = !!open;
+  document.body.classList.toggle("recovery-file-open", shouldOpen);
+  if (!shouldOpen) return;
+  if (ui.recoveryFileConfirmCheck) ui.recoveryFileConfirmCheck.checked = false;
+  if (ui.recoveryFileCloseBtn) ui.recoveryFileCloseBtn.disabled = true;
+  if (ui.recoveryFileConfirmStatus) ui.recoveryFileConfirmStatus.textContent = "Please confirm to continue.";
+  if (ui.recoveryFileMessage) {
+    const maskedPhone = String(phone || "").trim();
+    if (downloaded) {
+      ui.recoveryFileMessage.textContent = maskedPhone
+        ? `A recovery backup was downloaded for ${maskedPhone}. Keep it private. You will need it if you forget your password.`
+        : "A recovery backup was downloaded. Keep it private. You will need it if you forget your password.";
+    } else {
+      ui.recoveryFileMessage.textContent = maskedPhone
+        ? `Your account for ${maskedPhone} is ready, but the recovery backup did not auto-download on this device. Please save it now before continuing.`
+        : "Your account is ready, but the recovery backup did not auto-download on this device. Please save it now before continuing.";
+    }
+  }
+  if (ui.recoveryFileRedownloadBtn) {
+    ui.recoveryFileRedownloadBtn.disabled = !(pendingRecoveryBackupPhone && /^\d{6}$/.test(pendingRecoveryBackupPin));
+  }
+}
+
+function canCloseRecoveryFileModal() {
+  return !!ui.recoveryFileConfirmCheck?.checked;
+}
+
+function syncRecoveryFileConfirmUi() {
+  const confirmed = canCloseRecoveryFileModal();
+  if (ui.recoveryFileCloseBtn) ui.recoveryFileCloseBtn.disabled = !confirmed;
+  if (ui.recoveryFileConfirmStatus) {
+    ui.recoveryFileConfirmStatus.textContent = confirmed
+      ? "Confirmed. You can continue."
+      : "Please confirm to continue.";
+  }
+}
+
+function redownloadRecoveryFileFromModal() {
+  const phone = String(pendingRecoveryBackupPhone || "").trim();
+  const pin = String(pendingRecoveryBackupPin || "").replace(/\D/g, "");
+  if (!phone || !/^\d{6}$/.test(pin)) {
+    if (ui.recoveryFileConfirmStatus) ui.recoveryFileConfirmStatus.textContent = "Recovery file data not available.";
+    return;
+  }
+  const downloaded = downloadRecoveryPinBackup(phone, pin);
+  if (ui.recoveryFileConfirmStatus) {
+    ui.recoveryFileConfirmStatus.textContent = downloaded
+      ? "Recovery file download retried. Confirm after saving it."
+      : "Could not trigger download. Check browser permissions and retry.";
+  }
+}
+
+function clearWelcomeOffersCountdown() {
+  if (welcomeOffersCountdownTimer) {
+    clearInterval(welcomeOffersCountdownTimer);
+    welcomeOffersCountdownTimer = null;
+  }
+}
+
+function isWelcomeOffersLocked() {
+  return !!(ui.welcomeOffersCloseBtn && ui.welcomeOffersCloseBtn.disabled);
+}
+
+function updateWelcomeOffersCountdownUi() {
+  const remainingMs = Math.max(0, welcomeOffersUnlockAtMs - Date.now());
+  const remainingSec = Math.max(0, Math.ceil(remainingMs / 1000));
+  const unlocked = remainingSec <= 0;
+
+  if (ui.welcomeOffersCloseBtn) {
+    ui.welcomeOffersCloseBtn.disabled = !unlocked;
+    ui.welcomeOffersCloseBtn.textContent = unlocked ? "Start Now" : `Start Now (${remainingSec}s)`;
+  }
+  if (ui.welcomeOffersCountdown) {
+    ui.welcomeOffersCountdown.textContent = unlocked
+      ? "Ready. You can start now."
+      : `Please read first. Start unlocks in ${remainingSec}s.`;
+  }
+  return unlocked;
+}
+
+function startWelcomeOffersCountdown() {
+  clearWelcomeOffersCountdown();
+  welcomeOffersUnlockAtMs = Date.now() + WELCOME_OFFERS_LOCK_SECONDS * 1000;
+  const tick = () => {
+    const unlocked = updateWelcomeOffersCountdownUi();
+    if (unlocked) clearWelcomeOffersCountdown();
+  };
+  tick();
+  welcomeOffersCountdownTimer = setInterval(tick, 120);
+}
+
+function setWelcomeOffersModalOpen(open) {
+  const shouldOpen = !!open;
+  document.body.classList.toggle("welcome-offers-open", shouldOpen);
+  if (shouldOpen) {
+    startWelcomeOffersCountdown();
+  } else {
+    clearWelcomeOffersCountdown();
+    welcomeOffersUnlockAtMs = 0;
+    if (ui.welcomeOffersCloseBtn) {
+      ui.welcomeOffersCloseBtn.disabled = false;
+      ui.welcomeOffersCloseBtn.textContent = "Start Now";
+    }
+    if (ui.welcomeOffersCountdown) {
+      ui.welcomeOffersCountdown.textContent = "";
+    }
+  }
+}
+
+function setSupportBonusModalOpen(open) {
+  const shouldOpen = !!open;
+  document.body.classList.toggle("support-bonus-open", shouldOpen);
+  if (!shouldOpen) return;
+  const nativeOnly = !!isNativeAppRuntime;
+  if (ui.supportBonusApkPanel) {
+    ui.supportBonusApkPanel.hidden = nativeOnly;
+  }
+  if (ui.supportBonusMessage) {
+    ui.supportBonusMessage.textContent = nativeOnly
+      ? "Our team reviews your suggestions and bug reports. Valuable feedback can be rewarded with bonus streak points."
+      : "Our team reviews your suggestions and bug reports. Valuable feedback can be rewarded with bonus streak points. Install the app for faster sessions and smoother gameplay.";
+  }
+}
+
+function promoterWelcomeSeenKey(userPhone) {
+  const normalized = normalizeMpesaPhone(userPhone) || String(userPhone || "").trim();
+  return `${PROMOTER_WELCOME_SEEN_PREFIX}${normalized || "unknown"}`;
+}
+
+function getPromoterWelcomeSeenToken(userPhone) {
+  if (!window.localStorage) return "";
+  try {
+    return String(localStorage.getItem(promoterWelcomeSeenKey(userPhone)) || "");
+  } catch {
+    return "";
+  }
+}
+
+function setPromoterWelcomeSeenToken(userPhone, token) {
+  if (!window.localStorage) return;
+  try {
+    localStorage.setItem(promoterWelcomeSeenKey(userPhone), String(token || ""));
+  } catch {}
+}
+
+function getPromoterActivationToken(growth = null) {
+  const promoter = growth?.promoter;
+  if (!promoter || !promoter.enabled) return "";
+  const activatedAt = Number(promoter.activatedAt || 0);
+  const code = String(promoter.code || "").trim().toUpperCase();
+  return `${activatedAt || 0}:${code || "-"}`;
+}
+
+function hasBlockingIntroModalOpen() {
+  return document.body.classList.contains("recovery-file-open")
+    || document.body.classList.contains("welcome-offers-open")
+    || document.body.classList.contains("support-bonus-open")
+    || document.body.classList.contains("withdraw-modal-open")
+    || document.body.classList.contains("referral-claim-open");
+}
+
+function setPromoterWelcomeModalOpen(open, growth = null) {
+  const shouldOpen = !!open;
+  document.body.classList.toggle("promoter-welcome-open", shouldOpen);
+  if (ui.promoterWelcomeModal) ui.promoterWelcomeModal.setAttribute("aria-hidden", shouldOpen ? "false" : "true");
+  if (!shouldOpen) return;
+  const promoterCode = String(growth?.promoter?.code || state?.growth?.promoter?.code || "").trim().toUpperCase();
+  const policy = growth?.policy?.promoter || state?.growth?.policy?.promoter || {};
+  const ladderCap = Math.max(1, Number(policy?.qualifiedRewardMaxReferrals) || 250);
+  const secondLevelRate = Math.max(0, Number(policy?.secondLevelRewardRatePercent) || 1);
+  const ladderStepKes = Math.max(0, Number(policy?.qualifiedLadderRewardPerStepKes) || 10);
+  const ladderStepDepositKes = Math.max(1, Number(policy?.qualifiedLadderStepDepositKes) || 100);
+  if (ui.promoterWelcomeCode) ui.promoterWelcomeCode.textContent = promoterCode || "-";
+  if (ui.promoterWelcomeMessage) {
+    ui.promoterWelcomeMessage.textContent =
+      `You are now active in CrashLift Promoter. Direct referrals earn 2% on every completed deposit, second-level referrals add ${secondLevelRate.toFixed(0)}% when the middle user is not a promoter, and ladder rewards pay KES ${fmtWhole(ladderStepKes)} per started KES ${fmtWhole(ladderStepDepositKes)} on a referral's first completed deposit. The ladder counts the first ${fmtWhole(ladderCap)} qualified referrals.`;
+  }
+}
+
+function flushPendingPromoterWelcome() {
+  if (!pendingPromoterWelcomeGrowth || !isAuthenticated()) return;
+  if (hasBlockingIntroModalOpen()) return;
+  const token = getPromoterActivationToken(pendingPromoterWelcomeGrowth);
+  if (!token) {
+    pendingPromoterWelcomeGrowth = null;
+    return;
+  }
+  setPromoterWelcomeSeenToken(state.currentUser, token);
+  setPromoterWelcomeModalOpen(true, pendingPromoterWelcomeGrowth);
+  pendingPromoterWelcomeGrowth = null;
+}
+
+function maybeShowPromoterWelcome(growth = null) {
+  if (!isAuthenticated()) return;
+  const profile = growth && typeof growth === "object" ? growth : state.growth;
+  const token = getPromoterActivationToken(profile);
+  if (!token) return;
+  const seen = getPromoterWelcomeSeenToken(state.currentUser);
+  if (seen === token) return;
+  if (hasBlockingIntroModalOpen()) {
+    pendingPromoterWelcomeGrowth = profile;
+    return;
+  }
+  setPromoterWelcomeSeenToken(state.currentUser, token);
+  setPromoterWelcomeModalOpen(true, profile);
+}
+
+function maybeShowSupportBonusAfterWelcome() {
+  if (!pendingSupportBonusAfterWelcome || !isAuthenticated()) return;
+  pendingSupportBonusAfterWelcome = false;
+  setSupportBonusModalOpen(true);
+  flushPendingPromoterWelcome();
 }
 
 async function applyAuthMeSession(me, opts = {}) {
   if (!me || !me.authenticated || !me.user) return false;
   state.currentUser = me.user.phone;
+  state.nativeNoticeCursor = loadNativeNoticeCursor(state.currentUser);
+  state.withdrawalsHistory = [];
+  state.lockedBalance = 0;
+  state.bonusLockedBalance = 0;
   if (Number.isFinite(Number(me.wallet?.balance))) {
     state.realBalance = Number(me.wallet.balance);
   }
@@ -1529,6 +2798,12 @@ async function applyAuthMeSession(me, opts = {}) {
   if (Number.isFinite(Number(me.wallet?.bonusRolloverRemaining))) {
     state.bonusRolloverRemaining = Number(me.wallet.bonusRolloverRemaining);
   }
+  if (Number.isFinite(Number(me.wallet?.bonusLockedBalance))) {
+    state.bonusLockedBalance = Number(me.wallet.bonusLockedBalance);
+  }
+  if (Number.isFinite(Number(me.wallet?.lockedBalance))) {
+    state.lockedBalance = Number(me.wallet.lockedBalance);
+  }
   if (me.growth && typeof me.growth === "object") {
     state.growth = {
       ...state.growth,
@@ -1537,6 +2812,9 @@ async function applyAuthMeSession(me, opts = {}) {
   }
 
   setAuthState(true);
+  if (!pendingWelcomeAfterRecovery) {
+    setRecoveryFileModalOpen(false);
+  }
   const blockedMessage = String(me?.blocked?.message || "").trim();
   if (blockedMessage) {
     setAccountRestriction(me.blocked);
@@ -1553,6 +2831,7 @@ async function applyAuthMeSession(me, opts = {}) {
   await fetchMySupportRequests({ silent: true });
   if (!isAccountRestricted()) {
     await loadWalletActivity();
+    await loadWithdrawalsHistory();
     await fetchGrowthProfile();
     await fetchNotifications({ silent: true });
     const streakReminder = buildStreakReminder(state.growth);
@@ -1560,6 +2839,7 @@ async function applyAuthMeSession(me, opts = {}) {
     setGrowthStatus(streakReminder, "#9ad9ff");
   }
   updateUi();
+  maybeShowPromoterWelcome(state.growth);
   saveState();
   return true;
 }
@@ -1567,6 +2847,12 @@ async function applyAuthMeSession(me, opts = {}) {
 function logoutUser() {
   apiJson("/api/auth/logout", { method: "POST" }).catch(() => {});
   setReferralClaimModalOpen(false);
+  setWelcomeOffersModalOpen(false);
+  setSupportBonusModalOpen(false);
+  setPromoterWelcomeModalOpen(false);
+  pendingPromoterWelcomeGrowth = null;
+  pendingWelcomeAfterRecovery = false;
+  pendingSupportBonusAfterWelcome = false;
   syncActiveWallet();
   persistCurrentUserAccount();
   clearSavedLogin();
@@ -1574,27 +2860,36 @@ function logoutUser() {
   setAuthState(false);
   setAuthMode("login");
   state.accountActivity = [];
+  state.notifications = [];
+  state.notificationsUnread = 0;
+  state.nativeNoticeCursor = 0;
   state.growth = null;
   state.bonusBalance = 0;
   state.bonusRolloverRemaining = 0;
+  state.bonusLockedBalance = 0;
   setAccountActivityFilter("all");
   renderGrowthProfile();
   setMobileBalanceOpen(false);
   if (ui.loginPassword) ui.loginPassword.value = "";
   if (ui.loginConfirmPassword) ui.loginConfirmPassword.value = "";
+  clearFeedbackScreenshotSelection();
   resetAuthPasswordVisibility();
   setGameMode("demo", { silent: true });
-  setLoginStatus("Logged out. You can continue in Demo or login again.", "#9ad9ff");
+  setLoginStatus("Logged out. Please login to continue.", "#9ad9ff");
 }
 
 function setAuthState(isAuthed) {
   document.body.classList.toggle("authenticated", isAuthed);
   if (isAuthed) document.body.classList.remove("login-open");
   if (!isAuthed) {
+    clearDepositStatusPoll();
     clearAccountRestriction();
     setReferralClaimModalOpen(false);
+    setPromoterWelcomeModalOpen(false);
     document.body.classList.remove("accounts-open");
     document.body.classList.remove("notifications-open");
+    document.body.classList.remove("streak-open");
+    document.body.classList.remove("promoter-mode");
     if (state.gameMode === "real") {
       state.gameMode = "demo";
       state.balance = state.demoBalance;
@@ -1602,16 +2897,34 @@ function setAuthState(isAuthed) {
     state.growth = null;
     state.bonusBalance = 0;
     state.bonusRolloverRemaining = 0;
+    state.bonusLockedBalance = 0;
     state.notifications = [];
     state.notificationsUnread = 0;
+    state.nativeNoticeCursor = 0;
     state.supportRequests = [];
+    state.withdrawalsHistory = [];
+    state.lockedBalance = 0;
+    state.pendingDeposit = null;
+    clearFeedbackScreenshotSelection();
+    setWelcomeOffersModalOpen(false);
+    setSupportBonusModalOpen(false);
+    pendingWelcomeAfterRecovery = false;
+    pendingSupportBonusAfterWelcome = false;
+    pendingPromoterWelcomeGrowth = null;
+    if (ui.changePasswordCurrent) ui.changePasswordCurrent.value = "";
+    if (ui.changePasswordNext) ui.changePasswordNext.value = "";
+    if (ui.changePasswordConfirm) ui.changePasswordConfirm.value = "";
+    setChangePasswordStatus("Use a strong password with 6 or more characters.");
+    document.body.classList.add("login-open");
   }
   if (ui.accountsToggle) ui.accountsToggle.setAttribute("aria-expanded", "false");
+  if (ui.streakToggle) ui.streakToggle.setAttribute("aria-expanded", "false");
   if (ui.notificationsToggle) ui.notificationsToggle.setAttribute("aria-expanded", "false");
   refreshModeUi();
   renderGrowthProfile();
   renderNotificationsMenu();
   renderMySupportRequests();
+  renderWithdrawalsHistory();
 }
 
 function setAccountsOpen(open) {
@@ -1619,6 +2932,7 @@ function setAccountsOpen(open) {
   if (nextOpen) {
     document.body.classList.remove("mobile-balance-open");
     document.body.classList.remove("notifications-open");
+    document.body.classList.remove("streak-open");
   }
   document.body.classList.toggle("accounts-open", nextOpen);
   if (ui.accountsToggle) {
@@ -1627,14 +2941,222 @@ function setAccountsOpen(open) {
   }
 }
 
+function setStreakOpen(open) {
+  const nextOpen = !!open;
+  if (nextOpen) {
+    document.body.classList.remove("accounts-open", "notifications-open", "mobile-balance-open");
+  }
+  document.body.classList.toggle("streak-open", nextOpen);
+  if (ui.streakToggle) {
+    ui.streakToggle.setAttribute("aria-expanded", String(nextOpen));
+    ui.streakToggle.setAttribute("aria-label", nextOpen ? "Close streak center" : "Open streak center");
+  }
+}
+
 function setNotificationsOpen(open) {
   const nextOpen = !!open;
   if (nextOpen) {
-    document.body.classList.remove("accounts-open", "mobile-balance-open");
+    document.body.classList.remove("accounts-open", "streak-open", "mobile-balance-open");
   }
   document.body.classList.toggle("notifications-open", nextOpen);
   if (ui.notificationsToggle) {
     ui.notificationsToggle.setAttribute("aria-expanded", String(nextOpen));
+  }
+}
+
+function closeOpenPanels() {
+  setAccountsOpen(false);
+  setStreakOpen(false);
+  setNotificationsOpen(false);
+}
+
+function handleOutsidePanelDismiss(ev) {
+  const target = ev?.target;
+  if (!(target instanceof Element)) return;
+
+  const accountsOpen = document.body.classList.contains("accounts-open");
+  if (
+    accountsOpen
+    && ui.accountsPanel
+    && !ui.accountsPanel.contains(target)
+    && ui.accountsToggle
+    && !ui.accountsToggle.contains(target)
+  ) {
+    setAccountsOpen(false);
+  }
+
+  const streakOpen = document.body.classList.contains("streak-open");
+  if (
+    streakOpen
+    && ui.streakPanel
+    && !ui.streakPanel.contains(target)
+    && ui.streakToggle
+    && !ui.streakToggle.contains(target)
+  ) {
+    setStreakOpen(false);
+  }
+
+  const notificationsOpen = document.body.classList.contains("notifications-open");
+  if (
+    notificationsOpen
+    && ui.notificationsPanel
+    && !ui.notificationsPanel.contains(target)
+    && ui.notificationsToggle
+    && !ui.notificationsToggle.contains(target)
+  ) {
+    setNotificationsOpen(false);
+  }
+
+  const mobileBalanceOpen = document.body.classList.contains("mobile-balance-open");
+  if (
+    mobileBalanceOpen
+    && ui.walletPanel
+    && !ui.walletPanel.contains(target)
+    && ui.mobileBalanceToggle
+    && !ui.mobileBalanceToggle.contains(target)
+    && ui.mobileWithdrawToggle
+    && !ui.mobileWithdrawToggle.contains(target)
+  ) {
+    setMobileBalanceOpen(false);
+  }
+}
+
+function setStreakStatus(text, color = "#93a7c5") {
+  if (!ui.streakStatus) return;
+  ui.streakStatus.textContent = text;
+  ui.streakStatus.style.color = color;
+}
+
+function resolveStreakTier(streakDays) {
+  const streak = Math.max(0, Number(streakDays) || 0);
+  let current = STREAK_TIER_STEPS[0];
+  let next = null;
+  for (let i = 0; i < STREAK_TIER_STEPS.length; i += 1) {
+    const tier = STREAK_TIER_STEPS[i];
+    if (streak >= tier.min) {
+      current = tier;
+      next = STREAK_TIER_STEPS[i + 1] || null;
+    }
+  }
+  const lower = current.min;
+  const upper = next ? next.min : (current.min + 10);
+  const progress = next
+    ? clamp(((streak - lower) / Math.max(1, upper - lower)) * 100, 0, 100)
+    : 100;
+  const daysToNext = next ? Math.max(0, upper - streak) : 0;
+  const nextText = next
+    ? `${fmtWhole(daysToNext)} day(s) to ${next.label}`
+    : "Top tier active. Keep momentum.";
+  return {
+    current,
+    next,
+    progress,
+    nextText,
+  };
+}
+
+function triggerStreakBurst() {
+  if (!isNativeAppRuntime || !ui.streakPremium) return;
+  if (streakBurstTimer) {
+    clearTimeout(streakBurstTimer);
+    streakBurstTimer = null;
+  }
+  ui.streakPremium.classList.remove("is-burst");
+  void ui.streakPremium.offsetWidth;
+  ui.streakPremium.classList.add("is-burst");
+  streakBurstTimer = setTimeout(() => {
+    if (ui.streakPremium) ui.streakPremium.classList.remove("is-burst");
+    streakBurstTimer = null;
+  }, 980);
+}
+
+function renderNativeStreakPremium(streak, points, claimAvailable) {
+  if (!ui.streakPremium) return;
+  const showPremium = isNativeAppRuntime;
+  ui.streakPremium.hidden = !showPremium;
+  if (!showPremium) return;
+
+  const tier = resolveStreakTier(streak);
+  ui.streakPremium.dataset.tier = tier.current.accent;
+  if (ui.streakPremiumTier) ui.streakPremiumTier.textContent = `${tier.current.label} Tier`;
+  if (ui.streakPremiumNext) {
+    const claimHint = claimAvailable
+      ? "Claim available now to keep the chain alive."
+      : "Place at least one round today to avoid streak loss.";
+    ui.streakPremiumNext.textContent = `${tier.nextText} ${claimHint}`;
+  }
+
+  if (ui.streakPremiumFill) {
+    const targetWidth = `${tier.progress.toFixed(1)}%`;
+    if (nativeStreakFxReady && window.gsap) {
+      window.gsap.to(ui.streakPremiumFill, {
+        width: targetWidth,
+        duration: 0.5,
+        ease: "power2.out",
+        overwrite: true,
+      });
+    } else {
+      ui.streakPremiumFill.style.width = targetWidth;
+    }
+  }
+
+  if (ui.streakMilestones) {
+    const chips = Array.from(ui.streakMilestones.querySelectorAll("[data-streak-step]"));
+    chips.forEach((chip) => {
+      const step = Math.max(0, Number(chip.getAttribute("data-streak-step")) || 0);
+      chip.classList.toggle("is-hit", streak >= step);
+      chip.classList.toggle("is-next", streak < step && tier.next && step === tier.next.min);
+    });
+  }
+
+  if (ui.streakPremium) {
+    ui.streakPremium.setAttribute(
+      "aria-label",
+      `Streak ${fmtWhole(streak)} days, ${fmtWhole(points)} points, ${tier.current.label} tier`
+    );
+  }
+}
+
+function renderStreakHub() {
+  const authed = isAuthenticated();
+  const growth = state.growth && typeof state.growth === "object" ? state.growth : null;
+  const points = Math.max(0, Number(growth?.pointsBalance || 0));
+  const streak = Math.max(0, Number(growth?.streakDays || 0));
+  const claimAvailable = !!growth?.missions?.dailyClaim?.available;
+  const pointsPerKes = Math.max(1, Number(growth?.policy?.redeem?.pointsPerKes) || 5);
+  const minRedeemPoints = Math.max(pointsPerKes, Number(growth?.policy?.redeem?.minPoints) || pointsPerKes * 10);
+  const bonusBalance = Math.max(0, Number(growth?.bonusWallet?.balance || state.bonusBalance || 0));
+  const bonusRollover = Math.max(0, Number(growth?.bonusWallet?.rolloverRemaining || state.bonusRolloverRemaining || 0));
+
+  if (ui.streakDays) ui.streakDays.textContent = fmtWhole(streak);
+  if (ui.streakPoints) ui.streakPoints.textContent = fmtWhole(points);
+  if (ui.streakBonusWallet) ui.streakBonusWallet.textContent = fmtMoney(bonusBalance);
+  if (ui.streakBonusRollover) ui.streakBonusRollover.textContent = fmtMoney(bonusRollover);
+
+  if (ui.streakClaimBtn) {
+    ui.streakClaimBtn.disabled = !authed || !claimAvailable || isAccountRestricted();
+    ui.streakClaimBtn.textContent = claimAvailable ? "Claim Daily Streak" : "Daily Claimed";
+  }
+  if (ui.streakRedeemPoints) {
+    ui.streakRedeemPoints.disabled = !authed || isAccountRestricted();
+    ui.streakRedeemPoints.placeholder = authed ? `Min ${fmtWhole(minRedeemPoints)} pts` : "Login required";
+    if (authed && !ui.streakRedeemPoints.value) ui.streakRedeemPoints.value = String(minRedeemPoints);
+  }
+  if (ui.streakRedeemBtn) {
+    ui.streakRedeemBtn.disabled = !authed || points < minRedeemPoints || isAccountRestricted();
+  }
+  if (ui.streakUnread) {
+    const badge = claimAvailable ? "!" : (streak > 0 ? String(Math.min(99, streak)) : "");
+    ui.streakUnread.hidden = !badge;
+    ui.streakUnread.textContent = badge;
+  }
+  renderNativeStreakPremium(streak, points, claimAvailable);
+  if (!authed) {
+    setStreakStatus("Login to start your daily streak and bonus-wallet rewards.");
+  } else if (claimAvailable) {
+    setStreakStatus("Daily streak claim is ready. Claim now to keep your chain alive.", "#9ad9ff");
+  } else {
+    setStreakStatus("Streak is active. Place at least one round today to keep momentum.", "#8df4ba");
   }
 }
 
@@ -1686,6 +3208,199 @@ function renderNotificationsMenu() {
   const hasBonusClaim = Math.max(0, Number(state.bonusBalance || 0)) > 0
     || Math.max(0, Number(state?.growth?.referralDepositBonus?.activeCount || 0)) > 0;
   if (ui.accountsBonusDot) ui.accountsBonusDot.hidden = !hasBonusClaim;
+}
+
+async function ensureNativeLocalNotificationsPermission(opts = {}) {
+  const requestPermissions = opts?.request === true;
+  if (!isNativeAppRuntime) return null;
+  if (nativeLocalNotificationsReady && nativeLocalNotificationsPlugin) return nativeLocalNotificationsPlugin;
+  const plugin = window.Capacitor?.Plugins?.LocalNotifications;
+  if (!plugin) return null;
+  try {
+    const current = await plugin.checkPermissions();
+    let display = String(current?.display || "").toLowerCase();
+    if (display !== "granted" && requestPermissions) {
+      const requested = await plugin.requestPermissions();
+      display = String(requested?.display || "").toLowerCase();
+    }
+    if (display !== "granted") return null;
+    nativeLocalNotificationsReady = true;
+    nativeLocalNotificationsPlugin = plugin;
+    return plugin;
+  } catch {
+    return null;
+  }
+}
+
+async function pushNativeUnreadNotifications(rows) {
+  if (!isNativeAppRuntime || !isAuthenticated() || isAccountRestricted()) return;
+  const plugin = await ensureNativeLocalNotificationsPermission({ request: false });
+  if (!plugin) return;
+  const notifications = Array.isArray(rows) ? rows : [];
+  const lastCursor = Math.max(0, Number(state.nativeNoticeCursor || 0));
+  const pending = notifications
+    .filter((row) => {
+      const id = Number(row?.id);
+      return Number.isInteger(id) && id > lastCursor && !row?.read;
+    })
+    .sort((a, b) => Number(a.id) - Number(b.id))
+    .slice(-3);
+  if (!pending.length) return;
+  const now = Date.now();
+  try {
+    await plugin.schedule({
+      notifications: pending.map((row, idx) => {
+        const id = Number(row.id);
+        const title = String(row.title || "CrashLift update").slice(0, 64);
+        const body = String(row.message || "").slice(0, 140) || "New account activity.";
+        return {
+          id: 600000 + (id % 300000),
+          title,
+          body,
+          schedule: { at: new Date(now + (idx * 280)) },
+        };
+      }),
+    });
+    const maxSeen = pending.reduce((max, row) => Math.max(max, Number(row?.id) || 0), lastCursor);
+    if (maxSeen > lastCursor) {
+      state.nativeNoticeCursor = maxSeen;
+      persistNativeNoticeCursor(maxSeen, state.currentUser);
+    }
+  } catch {
+    // Ignore native schedule errors to avoid blocking in-app notices.
+  }
+}
+
+function setNativeNotificationModalOpen(open) {
+  const next = !!open;
+  document.body.classList.toggle("native-notification-open", next);
+  if (ui.nativeNotificationModal) {
+    ui.nativeNotificationModal.setAttribute("aria-hidden", next ? "false" : "true");
+  }
+}
+
+function setNativeNotificationStatus(text, color = "#9ad9ff") {
+  if (!ui.nativeNotificationStatus) return;
+  ui.nativeNotificationStatus.textContent = String(text || "");
+  ui.nativeNotificationStatus.style.color = color;
+}
+
+function readNativeReminderScheduledAt() {
+  try {
+    return Number(localStorage.getItem(NATIVE_NOTIFICATION_REMINDER_TS_KEY) || 0);
+  } catch {
+    return 0;
+  }
+}
+
+function writeNativeReminderScheduledAt(ts) {
+  try {
+    localStorage.setItem(NATIVE_NOTIFICATION_REMINDER_TS_KEY, String(Math.max(0, Number(ts) || Date.now())));
+  } catch {
+    // no-op
+  }
+}
+
+function readNativeNotificationPromptState() {
+  try {
+    return String(localStorage.getItem(NATIVE_NOTIFICATION_PROMPT_KEY) || "");
+  } catch {
+    return "";
+  }
+}
+
+function writeNativeNotificationPromptState(value) {
+  try {
+    localStorage.setItem(NATIVE_NOTIFICATION_PROMPT_KEY, String(value || ""));
+  } catch {
+    // no-op
+  }
+}
+
+function buildNativeRetentionReminderPayload() {
+  const growth = state?.growth || {};
+  const claimAvailable = !!growth?.missions?.dailyClaim?.available;
+  const streak = Math.max(0, Number(growth?.streakDays || 0));
+  const claimText = claimAvailable
+    ? "Daily streak claim is ready now."
+    : "Open CrashLift and keep your streak alive today.";
+  const streakText = streak > 0
+    ? `Current streak: ${fmtWhole(streak)} day(s). Don't break it.`
+    : "Start your streak today and unlock bonus momentum.";
+  return [
+    {
+      id: NATIVE_REMINDER_BASE_ID + 1,
+      title: "CrashLift Streak Reminder",
+      body: claimText,
+      schedule: { on: { hour: 9, minute: 15 }, repeats: true, allowWhileIdle: true },
+    },
+    {
+      id: NATIVE_REMINDER_BASE_ID + 2,
+      title: "Decision Lens Is Live",
+      body: "Rounds are active. Check your target and place smart entries.",
+      schedule: { on: { hour: 13, minute: 0 }, repeats: true, allowWhileIdle: true },
+    },
+    {
+      id: NATIVE_REMINDER_BASE_ID + 3,
+      title: "Reward Check",
+      body: streakText,
+      schedule: { on: { hour: 20, minute: 30 }, repeats: true, allowWhileIdle: true },
+    },
+    {
+      id: NATIVE_REMINDER_BASE_ID + 4,
+      title: "We Saved Your Spot",
+      body: "Come back and continue your CrashLift session.",
+      schedule: { at: new Date(Date.now() + (18 * 60 * 60 * 1000)), allowWhileIdle: true },
+    },
+  ];
+}
+
+async function scheduleNativeRetentionReminders(force = false) {
+  if (!isNativeAppRuntime) return false;
+  const plugin = await ensureNativeLocalNotificationsPermission({ request: false });
+  if (!plugin) return false;
+  const last = readNativeReminderScheduledAt();
+  if (!force && Date.now() - last < NATIVE_NOTIFICATION_RESCHEDULE_MS) return true;
+  const payload = buildNativeRetentionReminderPayload();
+  try {
+    const ids = payload.map((n) => ({ id: Number(n.id) }));
+    await plugin.cancel({ notifications: ids }).catch(() => {});
+    await plugin.schedule({ notifications: payload });
+    writeNativeReminderScheduledAt(Date.now());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function maybeScheduleNativeRetentionReminders() {
+  return scheduleNativeRetentionReminders(false);
+}
+
+async function maybeShowNativeNotificationPrompt() {
+  if (!isNativeAppRuntime) return false;
+  const plugin = window.Capacitor?.Plugins?.LocalNotifications;
+  if (!plugin) return false;
+  try {
+    const current = await plugin.checkPermissions();
+    const display = String(current?.display || "").toLowerCase();
+    if (display === "granted") {
+      writeNativeNotificationPromptState("granted");
+      nativeNotificationPromptShownSession = true;
+      setNativeNotificationModalOpen(false);
+      await maybeScheduleNativeRetentionReminders();
+      return false;
+    }
+    if (nativeNotificationPromptShownSession) return true;
+    const prior = readNativeNotificationPromptState();
+    if (prior === "granted") return false;
+    nativeNotificationPromptShownSession = true;
+    setNativeNotificationStatus("Enable notifications to activate streak and reward reminders.", "#9ad9ff");
+    setNativeNotificationModalOpen(true);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function getClaimableReferralBonusSnapshot() {
@@ -1782,9 +3497,23 @@ async function fetchNotifications(opts = {}) {
   }
   let ok = true;
   try {
+    const previousCursor = Math.max(0, Number(state.nativeNoticeCursor || 0));
     const data = await apiJson("/api/notifications?limit=60", { retries: 2, retryDelayMs: 180 });
-    state.notifications = Array.isArray(data?.notifications) ? data.notifications : [];
+    const rows = Array.isArray(data?.notifications) ? data.notifications : [];
+    state.notifications = rows;
     state.notificationsUnread = Math.max(0, Number(data?.unreadCount || 0));
+    if (!state.notificationsUnread) {
+      const maxId = rows.reduce((max, row) => {
+        const id = Number(row?.id);
+        return Number.isInteger(id) ? Math.max(max, id) : max;
+      }, previousCursor);
+      if (maxId > previousCursor) {
+        state.nativeNoticeCursor = maxId;
+        persistNativeNoticeCursor(maxId, state.currentUser);
+      }
+    } else {
+      await pushNativeUnreadNotifications(rows);
+    }
     renderNotificationsMenu();
   } catch (err) {
     ok = false;
@@ -1828,13 +3557,28 @@ async function markAllNotificationsRead() {
     ui.notificationsStatus.style.color = "#9ad9ff";
   }
   try {
-    await apiJson("/api/notifications/read-all", {
-      method: "POST",
-      body: {},
-    });
+    try {
+      await apiJson("/api/notifications/read-all", {
+        method: "POST",
+        body: {},
+      });
+    } catch (err) {
+      // Backward-compat fallback for servers that don't yet expose /read-all.
+      if (Number(err?.status) !== 404) throw err;
+      for (const n of unread) {
+        await apiJson("/api/notifications/read", {
+          method: "POST",
+          body: { id: Number(n.id) },
+        });
+      }
+    }
     state.notifications = state.notifications.map((n) => ({ ...n, read: true }));
     state.notificationsUnread = 0;
     renderNotificationsMenu();
+    if (ui.notificationsStatus) {
+      ui.notificationsStatus.textContent = "All messages marked as read.";
+      ui.notificationsStatus.style.color = "#8df4ba";
+    }
   } catch (err) {
     if (ui.notificationsStatus) {
       ui.notificationsStatus.textContent = `Could not mark all read: ${err.message || "error"}`;
@@ -1859,6 +3603,7 @@ function closeWithdrawModal(opts = {}) {
     withdrawConfirmResolver = null;
     resolve(opts.confirmed === true);
   }
+  flushPendingPromoterWelcome();
 }
 
 function setWithdrawModalView(mode, opts = {}) {
@@ -1940,9 +3685,18 @@ function startGameIfNeeded() {
   bindBrowserVisibilityAudioLifecycle();
   state.balance = state.gameMode === "real" ? state.realBalance : state.demoBalance;
   syncBetControlsFromState();
+  syncWalletPanelPlacement();
   setMobileBalanceOpen(false);
   refreshMobileControls();
   setDepositProcessing(false);
+  if (state.pendingDeposit?.merchantReference && state.gameMode === "real" && isAuthenticated()) {
+    setDepositProcessing(true);
+    setDepositStatus("Checking pending deposit status...", "#9ad9ff");
+    clearDepositStatusPoll();
+    pollPesapalDepositStatus(String(state.pendingDeposit.merchantReference), 0).catch(() => {
+      setDepositProcessing(false);
+    });
+  }
   refreshModeUi();
   setAccountActivityFilter(state.accountActivityFilter || "all");
   renderGrowthProfile();
@@ -1960,9 +3714,18 @@ function startGameIfNeeded() {
       playIntroMotion();
     })
     .catch(() => {});
-  startWaiting();
+  if (isNativeAppRuntime) {
+    initNativeStreakEffects().catch(() => {});
+  }
   if (riskSyncTimer) clearTimeout(riskSyncTimer);
-  scheduleRoundSync(120);
+  syncMaintenanceStatusPassive().catch(() => {}).finally(() => {
+    if (state.maintenanceActive) {
+      setMaintenanceMode(true, state.maintenanceNotice);
+      return;
+    }
+    startWaiting();
+    scheduleRoundSync(120);
+  });
   if (isAuthenticated()) {
     fetchGrowthProfile().catch(() => {});
     fetchNotifications({ silent: true }).catch(() => {});
@@ -1970,26 +3733,53 @@ function startGameIfNeeded() {
   if (isNativeAppRuntime) {
     checkForNativeAppUpdate({ silent: true }).catch(() => {});
     scheduleNativeAppUpdateChecks();
+    maybeShowNativeNotificationPrompt().catch(() => {});
+    maybeScheduleNativeRetentionReminders().catch(() => {});
   }
   rafId = requestAnimationFrame(tick);
 }
 
 function scheduleRoundSync(delayMs = 300) {
-  const delay = Math.max(150, Number(delayMs) || ROUND_SYNC_WAITING_MS);
+  if (state.maintenanceActive) return;
+  const baseDelay = Math.max(150, Number(delayMs) || ROUND_SYNC_WAITING_MS);
+  const delay = document.hidden ? Math.max(2200, Math.round(baseDelay * 2.8)) : baseDelay;
   if (riskSyncTimer) clearTimeout(riskSyncTimer);
   riskSyncTimer = setTimeout(async () => {
     await syncRiskPauseState();
-    const nextDelay = state.serverRoundStatus === "running"
-      ? (lowPowerProfile ? ROUND_SYNC_RUNNING_LOW_POWER_MS : ROUND_SYNC_RUNNING_MS)
-      : (lowPowerProfile ? ROUND_SYNC_WAITING_LOW_POWER_MS : ROUND_SYNC_WAITING_MS);
+    if (state.maintenanceActive) return;
+    const nextDelayBase = state.serverRoundStatus === "running"
+      ? getRunningRoundSyncBaseDelay()
+      : (safeModeProfile
+        ? ROUND_SYNC_WAITING_SAFE_MS
+        : (lowPowerProfile ? ROUND_SYNC_WAITING_LOW_POWER_MS : ROUND_SYNC_WAITING_MS));
+    const nextDelay = document.hidden
+      ? Math.max(2200, Math.round(nextDelayBase * 2.8))
+      : nextDelayBase;
     scheduleRoundSync(nextDelay);
   }, delay);
+}
+
+async function syncMaintenanceStatusPassive() {
+  try {
+    const res = await fetch("/api/game/state", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!res.ok) return;
+    const data = await res.json().catch(() => null);
+    if (!data || typeof data !== "object") return;
+    syncMaintenanceStateFromPayload(data);
+  } catch {
+    // Ignore passive maintenance sync errors.
+  }
 }
 
 async function enterWaitingFromServer(waitDeltaMs) {
   setStatus("waiting", "Waiting");
   state.roundReady = true;
   state.multiplier = 1;
+  state.displayMultiplier = 1;
   state.elapsed = 0;
   state.points = [{ x: 0, y: 1 }];
   state.roundStartAt = performance.now() + Math.max(120, waitDeltaMs);
@@ -2013,9 +3803,12 @@ async function enterWaitingFromServer(waitDeltaMs) {
   state.bets.forEach((bet, slot) => {
     bet.placed = false;
     bet.cashedOut = false;
+    bet.cashingOut = false;
+    bet.manualCashoutRequestedAt = 0;
     bet.remaining = 0;
     bet.payout = 0;
     bet.serverBetId = null;
+    bet.fundSource = normalizeFundSource(ui.slots[slot].sourceBonus?.checked ? "bonus" : "cash");
     bet.autoBet = ui.slots[slot].autoBet.checked;
     bet.autoEnabled = CASHOUT_ENABLED && ui.slots[slot].autoEnabled.checked;
     bet.autoAt = Number(ui.slots[slot].autoAt.value) || bet.autoAt;
@@ -2040,10 +3833,12 @@ async function syncRiskPauseState() {
   try {
     const data = await apiJson("/api/game/state", { retries: 2, retryDelayMs: 160 });
     state.syncFailureCount = 0;
+    lastRoundSyncAt = Date.now();
     if (ui.playersLiveText) {
       ui.playersLiveText.textContent = "Sync: active";
       ui.playersLiveText.style.color = "";
     }
+    syncMaintenanceStateFromPayload(data);
     const paused = !!data?.risk?.bettingPaused;
     const reason = typeof data?.risk?.pauseReason === "string" ? data.risk.pauseReason : "";
     state.bettingPaused = paused;
@@ -2051,24 +3846,40 @@ async function syncRiskPauseState() {
     if (Number.isFinite(Number(data?.betFinalizeMs)) && Number(data.betFinalizeMs) >= 0) {
       state.betFinalizeMs = Number(data.betFinalizeMs);
     }
-    if (data?.wallet && typeof data.wallet === "object") {
-      const walletBalance = Number(data.wallet.balance);
-      if (Number.isFinite(walletBalance)) {
-        state.realBalance = walletBalance;
-        if (state.gameMode === "real") state.balance = walletBalance;
-      }
-      const bonusBalance = Number(data.wallet.bonusBalance);
-      if (Number.isFinite(bonusBalance)) state.bonusBalance = bonusBalance;
-      const bonusRollover = Number(data.wallet.bonusRolloverRemaining);
-      if (Number.isFinite(bonusRollover)) state.bonusRolloverRemaining = bonusRollover;
+    applyWalletSnapshotFromGameState(data);
+    reconcileLocalBetsFromPlayerRows(data?.playerBets, {
+      kindLabel: "Auto",
+      showCashedFeedback: false,
+      showLostFeedback: false,
+    });
+
+    if (state.maintenanceActive) {
+      state.bettingPaused = true;
+      state.pauseReason = state.maintenanceNotice || DEFAULT_MAINTENANCE_NOTICE;
+      state.serverRoundStatus = "maintenance";
+      state.roundReady = false;
+      state.status = "waiting";
+      state.multiplier = 1;
+      state.displayMultiplier = 1;
+      state.elapsed = 0;
+      state.points = [{ x: 0, y: 1 }];
+      ui.waitTimer.textContent = "Maintenance in progress";
+      ui.centerWait.style.display = "block";
+      ui.centerWait.textContent = "Maintenance in progress";
+      ui.message.innerHTML = `<span class="bad">${state.pauseReason}</span>`;
+      updateRiskPauseBanner();
+      return;
     }
 
     const round = data?.round;
     if (round && Number.isInteger(round.id)) {
       state.round = round.id;
-      state.crashAt = Number(round.crashPoint) || state.crashAt;
-      if (Number.isInteger(round.nonce)) state.capNonce = Number(round.nonce);
       lockDisplayedCapForRound(round.id, round.crashCap);
+      if (typeof round.status === "string" && round.status === "waiting") {
+        state.crashAt = deriveLocalCrashTarget(round.id, round.crashCap);
+      } else if (!Number.isFinite(state.crashAt) || state.crashAt <= 1) {
+        state.crashAt = deriveLocalCrashTarget(round.id, round.crashCap);
+      }
       state.serverRoundStatus = typeof round.status === "string" ? round.status : state.serverRoundStatus;
       state.sharedPulse = {
         ...state.sharedPulse,
@@ -2087,28 +3898,40 @@ async function syncRiskPauseState() {
           }
         }
       } else if (state.serverRoundStatus === "running" && Number.isFinite(Number(round.runStartsAt)) && Number.isFinite(Number(data.serverTime))) {
-        const crashAtMs = Number(round.crashAt);
-        const serverTimeMs = Number(data.serverTime);
-        if (Number.isFinite(crashAtMs) && Number.isFinite(serverTimeMs) && serverTimeMs >= crashAtMs) {
-          if (state.status !== "crashed") {
-            state.multiplier = Math.min(state.multiplier, state.crashAt);
-            crashRound({ scheduleNext: false });
-          }
-          updateRiskPauseBanner();
-          return;
-        }
-
         const elapsedSec = Math.max(0, (Number(data.serverTime) - Number(round.runStartsAt)) / 1000);
-        const maxRunSec = Math.max(0, Math.log(Math.max(state.crashAt, 1.01)) / GROWTH_RATE - 0.05);
-        state.syncedRunElapsedSec = Math.min(elapsedSec, maxRunSec);
+        state.syncedRunElapsedSec = elapsedSec;
+        const serverMultiplier = Number(round.multiplier);
+        if (Number.isFinite(serverMultiplier) && serverMultiplier >= 1) {
+          state.multiplier = serverMultiplier;
+          state.serverMultiplier = serverMultiplier;
+        }
         if (state.status !== "running") {
           startRunning();
         } else if (Math.abs(state.elapsed - state.syncedRunElapsedSec) > 0.35) {
           state.elapsed = state.syncedRunElapsedSec;
-          state.multiplier = Math.exp(GROWTH_RATE * state.elapsed);
+          if (!Number.isFinite(serverMultiplier) || serverMultiplier < 1) {
+            const capClamp = Number.isFinite(Number(state.capTarget)) && Number(state.capTarget) > 1
+              ? Number(state.capTarget)
+              : Number.POSITIVE_INFINITY;
+            state.multiplier = Math.min(Math.exp(GROWTH_RATE * state.elapsed), capClamp);
+          }
         }
       } else if (state.serverRoundStatus === "crashed") {
-        if (state.status !== "crashed") {
+        const sameRoundAlreadyCrashed =
+          state.status === "crashed" && Number(state.crashLockedRoundId) === Number(round.id);
+        if (!sameRoundAlreadyCrashed) {
+          const revealedCrash = Number(round.crashPoint);
+          if (Number.isFinite(revealedCrash) && revealedCrash >= 1) {
+            state.crashAt = round2(Math.max(1, revealedCrash));
+            state.multiplier = state.crashAt;
+          } else {
+            const serverMultiplier = Number(round.multiplier);
+            if (Number.isFinite(serverMultiplier) && serverMultiplier >= 1) {
+              state.crashAt = round2(Math.max(1, serverMultiplier));
+              state.multiplier = state.crashAt;
+            }
+          }
+          state.displayMultiplier = state.multiplier;
           crashRound({ scheduleNext: false });
         }
       }
@@ -2165,6 +3988,27 @@ function refreshMobileControls() {
   }
 }
 
+function syncWalletPanelPlacement() {
+  if (!ui.walletPanel || !ui.arenaSide) return;
+  const targetParent = ui.arenaSide;
+  if (ui.walletPanel.parentElement !== targetParent) {
+    targetParent.prepend(ui.walletPanel);
+  }
+  if (ui.walletBreakdown) {
+    const targetBreakdownParent = isMobileViewport() && ui.mobileWalletSummarySlot
+      ? ui.mobileWalletSummarySlot
+      : ui.walletPanel;
+    if (ui.walletBreakdown.parentElement !== targetBreakdownParent) {
+      if (targetBreakdownParent === ui.walletPanel && ui.balance) {
+        ui.balance.insertAdjacentElement("afterend", ui.walletBreakdown);
+      } else {
+        targetBreakdownParent.appendChild(ui.walletBreakdown);
+      }
+    }
+  }
+  document.body.classList.remove("mobile-wallet-docked");
+}
+
 function setMobileBalanceOpen(open) {
   const nextOpen = isMobileViewport() ? !!open : false;
   document.body.classList.toggle("mobile-balance-open", nextOpen);
@@ -2188,26 +4032,29 @@ function tickerClass(v) {
   return "tick-high";
 }
 
-function randomTickerValue() {
-  const r = Math.random();
-  if (r < 0.7) return Number((1 + Math.random() * 1.8).toFixed(2));
-  if (r < 0.95) return Number((2.8 + Math.random() * 10).toFixed(2));
-  return Number((12 + Math.random() * 120).toFixed(2));
-}
-
 function seedTickerValues() {
+  const history = state.history
+    .filter((x) => Number.isFinite(Number(x)) && Number(x) >= 1)
+    .slice(0, 26);
+  if (!history.length) {
+    state.tickerValues = [];
+    return;
+  }
   const values = [];
-  const history = state.history.slice(0, 8);
   for (let i = 0; i < 26; i += 1) {
-    values.push(history[i % Math.max(1, history.length)] || randomTickerValue());
+    values.push(history[i % history.length]);
   }
   state.tickerValues = values;
 }
 
 function renderTicker() {
   if (!ui.ticker) return;
-  if (!state.tickerValues.length) seedTickerValues();
+  seedTickerValues();
   const base = state.tickerValues.slice(0, 26);
+  if (!base.length) {
+    ui.ticker.innerHTML = "";
+    return;
+  }
   ui.ticker.innerHTML = base
     .map((v) => `<span class="tick-chip ${tickerClass(v)}">${fmtMult(v)}</span>`)
     .join("");
@@ -2223,12 +4070,12 @@ function randomPulseId() {
 
 function maxInRoundForOnline(onlinePlayers) {
   const online = Math.max(0, Math.floor(Number(onlinePlayers) || 0));
-  return Math.max(0, Math.floor(online * 0.75));
+  return Math.max(0, Math.floor(online * 0.85));
 }
 
 function minInRoundForOnline(onlinePlayers) {
   const online = Math.max(0, Math.floor(Number(onlinePlayers) || 0));
-  return Math.max(0, Math.ceil(online * 0.45));
+  return Math.max(0, Math.ceil(online * 0.65));
 }
 
 function deterministicPulseId(roundId, idx) {
@@ -2256,25 +4103,93 @@ function getPulseRoundLock(roundId) {
   return lock;
 }
 
+function targetPulseCashoutRatio(roundId, crashPoint, capReference = crashPoint) {
+  const crash = Math.max(1.01, Number(crashPoint) || 1.01);
+  const cap = Math.max(1.01, Number(capReference) || crash);
+  let minRatio = 0.48;
+  let maxRatio = 0.82;
+
+  if (cap <= 1.2 || crash <= 1.2) {
+    minRatio = 0.04;
+    maxRatio = 0.16;
+  } else if (cap <= 1.55 || crash <= 1.55) {
+    minRatio = 0.08;
+    maxRatio = 0.28;
+  } else if (cap <= 2.1 || crash <= 2.1) {
+    minRatio = 0.16;
+    maxRatio = 0.42;
+  } else if (crash < 3.5) {
+    minRatio = 0.24;
+    maxRatio = 0.55;
+  } else if (crash < 7) {
+    minRatio = 0.36;
+    maxRatio = 0.7;
+  }
+
+  const u = deterministicUnit(roundId, 9, 131);
+  return clamp(minRatio + (maxRatio - minRatio) * u, 0.03, 0.94);
+}
+
+function fakeInRoundCapRatioForCap(capReference) {
+  const cap = Math.max(1.01, Number(capReference) || 1.01);
+  if (cap <= 1.2) return 0.035;
+  if (cap <= 1.55) return 0.079;
+  if (cap <= 2.1) return 0.49;
+  return 0.79;
+}
+
+function deterministicPulseExitTarget(roundId, idx, targetCeil) {
+  const hardCeil = Math.max(1.02, Number(targetCeil) || 1.02);
+  const u = deterministicUnit(roundId, idx + 1, 101);
+  const band = deterministicUnit(roundId, idx + 1, 173);
+  let raw = 1.02 + u * 0.35;
+  if (band < 0.24) {
+    raw = 1.02 + u * 0.38;
+  } else if (band < 0.62) {
+    raw = 1.12 + u * 1.1;
+  } else if (band < 0.9) {
+    raw = 1.45 + u * 2.6;
+  } else {
+    raw = 2.2 + u * 4.6;
+  }
+  return round2(clamp(raw, 1.01, hardCeil));
+}
+
 function simulateSharedPulse(round, serverTimeMs, online, fakeOnline = online) {
   const roundId = Math.max(1, Number(round?.id) || state.round || 1);
   const status = String(round?.status || "waiting");
   const serverMs = Number(serverTimeMs) || Date.now();
   const waitStartsAt = Number(round?.waitStartsAt) || serverMs + state.waitingMs;
   const runStartsAt = Number(round?.runStartsAt) || serverMs;
-  const crashAtMs = Number(round?.crashAt) || serverMs + 4000;
+  const fallbackCap = Math.max(1.05, Number(round?.crashCap) || Number(state.capTarget) || 2.2);
+  const estCrashDelayMs = Math.max(500, Math.log(fallbackCap) / GROWTH_RATE * 1000);
+  const crashAtMs = Number(round?.crashAt) || (runStartsAt + estCrashDelayMs);
   const liveMult = Math.max(1, Number(round?.multiplier) || 1);
   const crashPoint = Math.max(1.01, Number(round?.crashPoint) || state.crashAt || 1.01);
+  const capReference = Math.max(1.02, Number(round?.crashCap) || crashPoint);
+  const fakeCashoutCeil = Math.max(1.01, Math.min(crashPoint - 0.01, capReference - 0.02));
 
   const totalOnline = Math.max(0, Math.floor(Number(online) || 0));
   const fakeOnlineCount = clamp(Math.floor(Number(fakeOnline) || 0), 0, totalOnline);
-  const fakeRoundCap = maxInRoundForOnline(fakeOnlineCount);
+  const fakeRoundRatio = fakeInRoundCapRatioForCap(capReference);
+  const fakeRoundCapByOnline = Math.max(0, Math.floor(totalOnline * fakeRoundRatio));
+  const fakeRoundCap = clamp(Math.min(fakeOnlineCount, fakeRoundCapByOnline), 0, fakeOnlineCount);
   if (fakeOnlineCount <= 0 || fakeRoundCap <= 0) {
     return { entrants: 0, inRound: 0, cashed: 0, pool: 0, payout: 0, avgStake: 0 };
   }
-  const targetFill = 0.62 + deterministicUnit(roundId, 1, 11) * 0.28;
-  const fakeEntrantsTotal = Math.max(1, Math.min(fakeRoundCap, Math.round(fakeRoundCap * targetFill)));
-  const fakeAvgStake = 115 + Math.round(deterministicUnit(roundId, 2, 23) * 95);
+  let fillMin = 0.68;
+  let fillMax = 0.92;
+  if (capReference <= 1.55) {
+    fillMin = 0.42;
+    fillMax = 0.76;
+  }
+  if (capReference <= 1.2) {
+    fillMin = 0.22;
+    fillMax = 0.5;
+  }
+  const targetFill = fillMin + deterministicUnit(roundId, 1, 11) * (fillMax - fillMin);
+  const fakeEntrantsTotal = Math.max(0, Math.min(fakeRoundCap, Math.round(fakeRoundCap * targetFill)));
+  const fakeAvgStake = 18 + Math.round(deterministicUnit(roundId, 2, 23) * 32);
 
   if (status === "waiting") {
     const waitRemaining = Math.max(0, waitStartsAt - serverMs);
@@ -2289,38 +4204,57 @@ function simulateSharedPulse(round, serverTimeMs, online, fakeOnline = online) {
     const runTotal = Math.max(0.1, (crashAtMs - runStartsAt) / 1000);
     const runProgress = clamp(runElapsed / runTotal, 0, 0.995);
     const multPressure = clamp((liveMult - 1) / Math.max(0.25, crashPoint - 1), 0, 1);
-    const exitProgress = Math.pow(runProgress, 1.58) * (0.28 + multPressure * 0.72);
-    const cashed = Math.round(fakeEntrantsTotal * exitProgress * (0.78 + deterministicUnit(roundId, 3, 7) * 0.18));
-    const inRound = Math.max(0, Math.min(fakeRoundCap, fakeEntrantsTotal - cashed));
-    const groups = buildExitGroups(roundId, cashed, Math.max(1.2, liveMult));
+    const finalCashRatio = targetPulseCashoutRatio(roundId, crashPoint, capReference);
+    const ramp = Math.pow(runProgress, 1.18) * (0.46 + multPressure * 0.54);
+    const jitter = 0.94 + deterministicUnit(roundId, 3, 7) * 0.08;
+    const cashedTarget = clamp(finalCashRatio * ramp * jitter, 0, finalCashRatio * 0.999);
+    const desiredCashed = Math.max(0, Math.min(fakeEntrantsTotal, Math.round(fakeEntrantsTotal * cashedTarget)));
+    const visibleExitMax = Math.max(1.01, Math.min(liveMult, fakeCashoutCeil));
+    const groups = buildExitGroups(roundId, fakeEntrantsTotal, desiredCashed, visibleExitMax, fakeCashoutCeil);
+    const cashed = groups.reduce((sum, g) => sum + g.ids.length, 0);
+    const inRound = Math.max(0, fakeEntrantsTotal - cashed);
     const payout = round2(groups.reduce((sum, g) => sum + g.ids.length * fakeAvgStake * g.multiplier, 0));
     const pool = round2(fakeEntrantsTotal * fakeAvgStake);
     return { entrants: fakeEntrantsTotal, inRound, cashed, pool, payout, avgStake: fakeAvgStake };
   }
 
-  const cashed = Math.round(fakeEntrantsTotal * (0.58 + deterministicUnit(roundId, 4, 5) * 0.22));
+  const finalCashRatio = targetPulseCashoutRatio(roundId, crashPoint, capReference);
+  const desiredCashed = Math.max(0, Math.min(fakeEntrantsTotal, Math.round(fakeEntrantsTotal * finalCashRatio)));
+  const groups = buildExitGroups(roundId, fakeEntrantsTotal, desiredCashed, fakeCashoutCeil, fakeCashoutCeil);
+  const cashed = groups.reduce((sum, g) => sum + g.ids.length, 0);
   const inRound = 0;
-  const groups = buildExitGroups(roundId, cashed, Math.max(1.2, crashPoint));
   const payout = round2(groups.reduce((sum, g) => sum + g.ids.length * fakeAvgStake * g.multiplier, 0));
   const pool = round2(fakeEntrantsTotal * fakeAvgStake);
   return { entrants: fakeEntrantsTotal, inRound, cashed, pool, payout, avgStake: fakeAvgStake };
 }
 
-function buildExitGroups(roundId, cashedOut, maxMultiplier) {
-  const count = Math.max(0, Math.floor(Number(cashedOut) || 0));
-  if (!count) return [];
+function buildExitGroups(roundId, entrantCount, desiredCashed, visibleMultiplier, targetCeil = visibleMultiplier) {
+  const entrants = Math.max(0, Math.floor(Number(entrantCount) || 0));
+  const requested = Math.max(0, Math.floor(Number(desiredCashed) || 0));
+  const count = Math.min(entrants, requested);
+  if (!count || !entrants) return [];
+  const visibleMax = Math.max(1.01, Number(visibleMultiplier) || 1.01);
+  const targetMax = Math.max(1.01, Number(targetCeil) || visibleMax);
   const groups = new Map();
-  const maxMult = Math.max(1.2, Number(maxMultiplier) || 1.2);
-  const spread = Math.max(0.05, maxMult - 1.15);
+  const candidates = [];
 
-  for (let i = 0; i < count; i += 1) {
+  for (let i = 0; i < entrants; i += 1) {
     const id = deterministicPulseId(roundId, i);
-    const u = deterministicUnit(roundId, i, 101);
-    const bucketRaw = 1.15 + spread * Math.pow(u, 1.45);
-    const bucket = (Math.round(bucketRaw * 10) / 10).toFixed(1);
-    if (!groups.has(bucket)) groups.set(bucket, []);
-    groups.get(bucket).push(id);
+    const target = deterministicPulseExitTarget(roundId, i, targetMax);
+    if (target <= visibleMax + 0.00001) {
+      candidates.push({ id, multiplier: target, idx: i });
+    }
   }
+
+  const selected = candidates
+    .sort((a, b) => (a.multiplier - b.multiplier) || (a.idx - b.idx))
+    .slice(0, count);
+
+  selected.forEach((entry) => {
+    const bucket = Number(entry.multiplier).toFixed(2);
+    if (!groups.has(bucket)) groups.set(bucket, []);
+    groups.get(bucket).push(entry.id);
+  });
 
   return Array.from(groups.entries())
     .map(([multiplier, ids]) => ({ multiplier: Number(multiplier), ids }))
@@ -2331,9 +4265,9 @@ function deterministicPulseStake(roundId, id) {
   const rawId = String(id || "").replace(/\D/g, "");
   const idNum = Number(rawId) || 0;
   const r = deterministicUnit(roundId, idNum || 1, 211);
-  if (r < 0.62) return 30 + Math.floor(r * 190);
-  if (r < 0.9) return 150 + Math.floor((r - 0.62) * 1200);
-  return 520 + Math.floor((r - 0.9) * 6800);
+  if (r < 0.7) return 10 + Math.floor(r * 36);
+  if (r < 0.95) return 20 + Math.floor((r - 0.7) * 92);
+  return 42 + Math.floor((r - 0.95) * 160);
 }
 
 function normalizeExitPayouts(entries, targetPayout) {
@@ -2374,6 +4308,7 @@ function computeSharedPulse(round, serverTimeMs) {
   const status = String(round?.status || "waiting");
   const serverMs = Number(serverTimeMs) || Date.now();
   const crashPoint = Math.max(1.01, Number(round?.crashPoint) || state.crashAt || 1.01);
+  const capReference = Math.max(1.02, Number(round?.crashCap) || Number(state.capTarget) || crashPoint);
   const liveMult = Math.max(1, Number(round?.multiplier) || 1);
   const totalWagered = Math.max(0, Number(round?.totalWagered) || 0);
   const settledPayout = Math.max(0, Number(round?.settledPayout) || 0);
@@ -2381,7 +4316,9 @@ function computeSharedPulse(round, serverTimeMs) {
   const baseOnline = 16 + ((roundId * 17) % 8);
   const wobble = Math.round(Math.sin(serverMs / 4500 + roundId * 0.23) * 2);
   const syntheticOnline = clamp(baseOnline + wobble, PULSE_ONLINE_MIN, PULSE_ONLINE_SOFT_MAX);
-  const online = clamp(Math.max(realOnline, syntheticOnline), PULSE_ONLINE_MIN, PULSE_ONLINE_SOFT_MAX);
+  const online = realOnline >= PULSE_ONLINE_REAL_OVERRIDE
+    ? Math.max(realOnline, syntheticOnline)
+    : clamp(Math.max(realOnline, syntheticOnline), PULSE_ONLINE_MIN, PULSE_ONLINE_SOFT_MAX);
   const fakeOnline = realOnline >= PULSE_ONLINE_REAL_OVERRIDE ? 0 : Math.max(0, online - realOnline);
 
   const lock = getPulseRoundLock(roundId);
@@ -2403,18 +4340,22 @@ function computeSharedPulse(round, serverTimeMs) {
 
   const entrantsRaw = Math.max(sim.entrants + realEntrants, sim.inRound + realInRound + sim.cashed + realCashed);
   const entrants = Math.max(0, Math.min(online, entrantsRaw));
-  const cashedOut = Math.max(0, Math.min(entrants, sim.cashed + realCashed));
+  const cashedUnclamped = Math.max(0, sim.cashed + realCashed);
+  const cashedOut = Math.max(0, Math.min(entrants, cashedUnclamped));
   const inRoundUnclamped = Math.max(0, sim.inRound + realInRound);
-  const inRoundMin = minInRoundForOnline(online);
-  const inRoundMax = maxInRoundForOnline(online);
-  const inRound = clamp(inRoundUnclamped, inRoundMin, inRoundMax);
+  const inRoundCap = Math.max(0, entrants - cashedOut);
+  const inRound = clamp(inRoundUnclamped, 0, inRoundCap);
   const settledLoss = Math.max(0, entrants - cashedOut - inRound);
-  const denominator = cashedOut + settledLoss + inRound;
+  const denominator = Math.max(1, cashedOut + settledLoss + inRound);
   const cashRatio = status === "waiting" || denominator <= 0 ? 0 : (cashedOut / denominator) * 100;
   const pool = round2(sim.pool + lockedRealWager);
   const payout = round2(sim.payout + settledPayout);
   const lastCrash = status === "crashed" ? crashPoint : Math.max(0, Number(state.history?.[0]) || 0);
-  const exitGroups = buildExitGroups(roundId, cashedOut, status === "crashed" ? crashPoint : Math.max(1.2, liveMult));
+  const exitTargetCeil = Math.max(1.01, Math.min(crashPoint - 0.01, capReference - 0.02));
+  const exitVisibleMax = status === "crashed"
+    ? exitTargetCeil
+    : Math.max(1.01, Math.min(liveMult, exitTargetCeil));
+  const exitGroups = buildExitGroups(roundId, entrants, cashedOut, exitVisibleMax, exitTargetCeil);
 
   return {
     online,
@@ -2439,10 +4380,10 @@ function renderSharedPulseFeed() {
   if (pulse.status === "crashed") {
     pulseFeedFreezeOnWaiting = true;
     pulseFeedFrozenRoundId = roundId;
-  } else if (pulse.status === "running" && roundId > pulseFeedFrozenRoundId) {
+  } else if ((pulse.status === "waiting" || pulse.status === "running") && roundId > pulseFeedFrozenRoundId) {
     pulseFeedFreezeOnWaiting = false;
   }
-  if (pulse.status === "waiting" && pulseFeedFreezeOnWaiting) {
+  if (pulse.status === "waiting" && pulseFeedFreezeOnWaiting && roundId <= pulseFeedFrozenRoundId) {
     return;
   }
 
@@ -2472,7 +4413,10 @@ function renderSharedPulseFeed() {
     deduped.push(flat[i]);
   }
   deduped.reverse();
-  const shown = normalizeExitPayouts(deduped, Number(pulse.payout) || 0);
+  const normalized = normalizeExitPayouts(deduped, Number(pulse.payout) || 0);
+  const maxSettledCash = Math.max(0, Math.floor(Number(pulse.cashedOut) || 0));
+  const shownCapped = normalized.slice(-maxSettledCash || normalized.length);
+  const shown = shownCapped;
   const totalCashed = Math.max(0, Math.floor(Number(pulse.cashedOut) || shown.length));
   const avgExit = shown.length
     ? shown.reduce((sum, item) => sum + item.mult, 0) / shown.length
@@ -2533,6 +4477,7 @@ function loadImage(src) {
 }
 
 function initAmbienceSprites() {
+  if (!ENABLE_PANEL_STARS) return;
   if (!canvas.clientWidth || !canvas.clientHeight || gfx.ambience.length) return;
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -2552,38 +4497,20 @@ function initAmbienceSprites() {
 
 async function preloadGraphics() {
   try {
-    const basePromises = [
-      loadImage("assets/graphics/plane-blue.png"),
-      loadImage("assets/graphics/plane-red.png"),
-    ];
     const richPromises = lowPowerProfile
       ? []
-      : [
-          loadImage("assets/graphics/speed.png"),
-          loadImage("assets/graphics/star1.png"),
-          loadImage("assets/graphics/star2.png"),
-          loadImage("assets/graphics/star3.png"),
-          ...Array.from({ length: 8 }, (_, i) =>
-            loadImage(`assets/graphics/fireframes/fire${String(i).padStart(2, "0")}.png`)
-          ),
-        ];
-    const loaded = await Promise.all([...basePromises, ...richPromises]);
-    const [planeBlue, planeRed] = loaded;
-    const speedTrail = lowPowerProfile ? null : loaded[2];
-    const star1 = lowPowerProfile ? null : loaded[3];
-    const star2 = lowPowerProfile ? null : loaded[4];
-    const star3 = lowPowerProfile ? null : loaded[5];
-    const fireFrames = lowPowerProfile ? [] : loaded.slice(6);
+      : Array.from({ length: 8 }, (_, i) =>
+          loadImage(`assets/graphics/fireframes/fire${String(i).padStart(2, "0")}.png`)
+        );
+    const loaded = await Promise.all(richPromises);
 
-    gfx.planeBlue = planeBlue;
-    gfx.planeRed = planeRed;
-    gfx.speedTrail = speedTrail;
-    gfx.stars = [star1, star2, star3];
-    gfx.fireFrames = fireFrames;
+    gfx.stars = [];
+    gfx.fireFrames = lowPowerProfile ? [] : loaded;
     gfx.loaded = true;
   } catch {
-    // Keep vector fallback if any asset fails.
-    gfx.loaded = false;
+    // Keep custom vector marker and no fire sprite frames if loading fails.
+    gfx.loaded = true;
+    gfx.fireFrames = [];
   }
 }
 
@@ -2725,7 +4652,10 @@ function setStatus(type, text) {
 
 function updateRiskPauseBanner() {
   if (ui.riskPauseBanner) {
-    if (!state.bettingPaused) {
+    if (state.maintenanceActive) {
+      ui.riskPauseBanner.hidden = false;
+      ui.riskPauseBanner.textContent = state.maintenanceNotice || DEFAULT_MAINTENANCE_NOTICE;
+    } else if (!state.bettingPaused) {
       ui.riskPauseBanner.hidden = true;
       ui.riskPauseBanner.textContent = "Betting paused for safety.";
     } else {
@@ -2750,6 +4680,89 @@ function updateRiskPauseBanner() {
   }
 }
 
+function normalizeMaintenanceNoticeText(input) {
+  const text = String(input || "").replace(/\s+/g, " ").trim();
+  return text || DEFAULT_MAINTENANCE_NOTICE;
+}
+
+function applyMaintenanceRuntimePause(active) {
+  const shouldPause = !!active;
+  if (shouldPause && !maintenanceRuntimePaused) {
+    maintenanceRuntimePaused = true;
+    if (riskSyncTimer) {
+      clearTimeout(riskSyncTimer);
+      riskSyncTimer = null;
+    }
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    clearDepositStatusPoll();
+    if (appUpdateCheckTimer) {
+      clearInterval(appUpdateCheckTimer);
+      appUpdateCheckTimer = null;
+    }
+    handleAudioAppVisibility(false);
+    return;
+  }
+  if (!shouldPause && maintenanceRuntimePaused) {
+    maintenanceRuntimePaused = false;
+    if (gameStarted) {
+      state.lastTs = 0;
+      if (!rafId) rafId = requestAnimationFrame(tick);
+      scheduleRoundSync(120);
+      if (isNativeAppRuntime) scheduleNativeAppUpdateChecks();
+      if (!state.musicMuted) handleAudioAppVisibility(true);
+    }
+  }
+}
+
+function setMaintenanceMode(active, notice) {
+  const enabled = !!active;
+  const normalizedNotice = normalizeMaintenanceNoticeText(notice);
+  state.maintenanceActive = enabled;
+  state.maintenanceNotice = normalizedNotice;
+  document.body.classList.toggle("maintenance-active", enabled);
+  if (ui.maintenanceOverlay) {
+    ui.maintenanceOverlay.setAttribute("aria-hidden", enabled ? "false" : "true");
+  }
+  if (ui.maintenanceNoticeText) {
+    ui.maintenanceNoticeText.textContent = normalizedNotice;
+  }
+  if (ui.maintenanceStatus) {
+    ui.maintenanceStatus.textContent = enabled
+      ? "You can send a message while maintenance is in progress."
+      : "Maintenance mode is not active.";
+  }
+  if (enabled) {
+    closeOpenPanels();
+    setMobileBalanceOpen(false);
+    setLoginStatus(normalizedNotice, "#ffd38f");
+    showGlobalUiError(normalizedNotice);
+  }
+  applyMaintenanceRuntimePause(enabled);
+  updateRiskPauseBanner();
+  updateUi();
+}
+
+function syncMaintenanceStateFromPayload(data) {
+  const payload = data && typeof data === "object" ? data.maintenance : null;
+  if (!payload || typeof payload !== "object") {
+    setMaintenanceMode(false, DEFAULT_MAINTENANCE_NOTICE);
+    return;
+  }
+  const enabled = !!payload.enabled;
+  const notice = normalizeMaintenanceNoticeText(payload.notice);
+  setMaintenanceMode(enabled, notice);
+}
+
+function isMaintenanceBlockedAction() {
+  if (!state.maintenanceActive) return false;
+  const notice = state.maintenanceNotice || DEFAULT_MAINTENANCE_NOTICE;
+  ui.message.innerHTML = `<span class="bad">${notice}</span>`;
+  return true;
+}
+
 function showCashoutPopup(payout, at, slot) {
   if (!ui.cashoutPopup || !ui.cashoutPopupAmount || !ui.cashoutPopupMeta) return;
   ui.cashoutPopupAmount.textContent = `+ ${fmtMoney(payout)}`;
@@ -2763,17 +4776,7 @@ function showCashoutPopup(payout, at, slot) {
     document.body.classList.remove("cashout-popup-open");
     ui.cashoutPopup.setAttribute("aria-hidden", "true");
     cashoutPopupTimer = null;
-  }, 1750);
-}
-
-function pushFeed(text, tone = "neutral") {
-  const p = document.createElement("p");
-  p.className = "feed-item";
-  if (tone === "good") p.innerHTML = `<span class=\"good\">${text}</span>`;
-  else if (tone === "bad") p.innerHTML = `<span class=\"bad\">${text}</span>`;
-  else p.textContent = text;
-  ui.playerFeed.prepend(p);
-  while (ui.playerFeed.children.length > 120) ui.playerFeed.removeChild(ui.playerFeed.lastChild);
+  }, 2200);
 }
 
 function updateBetStatus(slot, text, color = "#93a7c5") {
@@ -2807,9 +4810,14 @@ function animateBetCard(slot, tone = "neutral") {
 }
 
 function setDepositStatus(text, color = "#93a7c5") {
-  if (!ui.depositStatus) return;
-  ui.depositStatus.textContent = text;
-  ui.depositStatus.style.color = color;
+  if (ui.depositStatus) {
+    ui.depositStatus.textContent = text;
+    ui.depositStatus.style.color = color;
+  }
+  if (ui.accountDepositStatus) {
+    ui.accountDepositStatus.textContent = text;
+    ui.accountDepositStatus.style.color = color;
+  }
 }
 
 function setDepositProcessing(active) {
@@ -2819,6 +4827,11 @@ function setDepositProcessing(active) {
     ui.depositBtn.textContent = active ? "Processing..." : "Deposit";
   }
   if (ui.depositAmount) ui.depositAmount.disabled = active;
+  if (ui.accountDepositBtn) {
+    ui.accountDepositBtn.disabled = active;
+    ui.accountDepositBtn.textContent = active ? "Processing..." : "Deposit";
+  }
+  if (ui.accountDepositAmount) ui.accountDepositAmount.disabled = active;
 }
 
 function setWithdrawStatus(text, color = "#93a7c5") {
@@ -2893,6 +4906,75 @@ function addAccountActivity(type, amount, note = "") {
   renderAccountActivity();
 }
 
+function withdrawalStatusTone(status) {
+  const s = String(status || "").toLowerCase();
+  if (s === "sent") return "good";
+  if (s === "failed") return "bad";
+  return "warn";
+}
+
+function renderWithdrawalsHistory() {
+  if (!ui.accountWithdrawalsList) return;
+  ui.accountWithdrawalsList.innerHTML = "";
+  const rows = Array.isArray(state.withdrawalsHistory) ? state.withdrawalsHistory : [];
+  if (!isAuthenticated()) {
+    document.body.classList.remove("promoter-mode");
+    const empty = document.createElement("p");
+    empty.className = "activity-item";
+    empty.textContent = "Login to view withdrawal timeline.";
+    ui.accountWithdrawalsList.appendChild(empty);
+    return;
+  }
+  if (!rows.length) {
+    const empty = document.createElement("p");
+    empty.className = "activity-item";
+    empty.textContent = "No withdrawals yet.";
+    ui.accountWithdrawalsList.appendChild(empty);
+    return;
+  }
+
+  rows.slice(0, 40).forEach((row) => {
+    const p = document.createElement("p");
+    p.className = "activity-item";
+    const status = String(row?.status || "queued").toUpperCase();
+    const tone = withdrawalStatusTone(status);
+    const reason = row?.failureReason ? ` | ${String(row.failureReason)}` : "";
+    const ref = row?.providerReference ? ` | Ref ${String(row.providerReference)}` : "";
+    p.innerHTML = `<span class="${tone}">#${fmtWhole(row.id)} ${status}</span> · ${fmtMoney(Number(row.amount || 0))} -> ${fmtMoney(Number(row.netAmount || 0))}${ref}${reason}`;
+    ui.accountWithdrawalsList.appendChild(p);
+  });
+}
+
+function refreshLockedBalanceFromCurrentSources() {
+  const withdrawalLockedBalance = round2(
+    (Array.isArray(state.withdrawalsHistory) ? state.withdrawalsHistory : [])
+      .filter((row) => {
+        const status = String(row?.status || "").toLowerCase();
+        return status === "queued" || status === "processing";
+      })
+      .reduce((sum, row) => sum + Number(row?.amount || 0), 0)
+  );
+  state.lockedBalance = round2(withdrawalLockedBalance + Math.max(0, Number(state.bonusLockedBalance || 0)));
+  return state.lockedBalance;
+}
+
+async function loadWithdrawalsHistory() {
+  if (!isAuthenticated()) {
+    state.withdrawalsHistory = [];
+    state.lockedBalance = 0;
+    renderWithdrawalsHistory();
+    return;
+  }
+  try {
+    const data = await apiJson("/api/wallet/withdrawals?limit=40");
+    state.withdrawalsHistory = Array.isArray(data?.withdrawals) ? data.withdrawals : [];
+  } catch {
+    // Keep last known history on transient failures.
+  }
+  refreshLockedBalanceFromCurrentSources();
+  renderWithdrawalsHistory();
+}
+
 async function loadWalletActivity() {
   if (!isAuthenticated()) return;
   try {
@@ -2908,22 +4990,97 @@ async function loadWalletActivity() {
       }))
       .slice(0, 60);
     renderAccountActivity();
+    await loadWithdrawalsHistory();
     saveState();
   } catch {
     // Keep local cache if activity fetch fails.
+    renderWithdrawalsHistory();
   }
 }
 
 function setGrowthStatus(text, color = "#93a7c5") {
-  if (!ui.growthStatus) return;
-  ui.growthStatus.textContent = text;
-  ui.growthStatus.style.color = color;
+  if (ui.growthStatus) {
+    ui.growthStatus.textContent = text;
+    ui.growthStatus.style.color = color;
+  }
+  if (ui.walletReferralStatus) {
+    ui.walletReferralStatus.textContent = text;
+    ui.walletReferralStatus.style.color = color;
+  }
 }
 
 function setGrowthBonusStatus(text, color = "#93a7c5") {
   if (!ui.growthBonusStatus) return;
   ui.growthBonusStatus.textContent = text;
   ui.growthBonusStatus.style.color = color;
+}
+
+function setPromoterClaimStatus(text, color = "#93a7c5") {
+  if (!ui.growthPromoterClaimStatus) return;
+  ui.growthPromoterClaimStatus.textContent = text;
+  ui.growthPromoterClaimStatus.style.color = color;
+}
+
+function setChangePasswordStatus(text, color = "#93a7c5") {
+  if (!ui.changePasswordStatus) return;
+  ui.changePasswordStatus.textContent = text;
+  ui.changePasswordStatus.style.color = color;
+}
+
+async function handleChangePassword() {
+  if (isAccountRestricted()) {
+    setChangePasswordStatus("Account restricted. Password updates are temporarily disabled.", "#ffd38f");
+    return;
+  }
+  if (!isAuthenticated()) {
+    setChangePasswordStatus("Login required to change password.", "#ffb3b3");
+    document.body.classList.add("login-open");
+    return;
+  }
+  const currentPassword = String(ui.changePasswordCurrent?.value || "").trim();
+  const newPassword = String(ui.changePasswordNext?.value || "").trim();
+  const confirmPassword = String(ui.changePasswordConfirm?.value || "").trim();
+  if (!currentPassword) {
+    setChangePasswordStatus("Enter your current password.", "#ffb3b3");
+    ui.changePasswordCurrent?.focus();
+    return;
+  }
+  if (newPassword.length < USER_PASSWORD_MIN_LEN) {
+    setChangePasswordStatus(`New password must be at least ${USER_PASSWORD_MIN_LEN} characters.`, "#ffb3b3");
+    ui.changePasswordNext?.focus();
+    return;
+  }
+  if (newPassword !== confirmPassword) {
+    setChangePasswordStatus("New password and confirmation do not match.", "#ffb3b3");
+    ui.changePasswordConfirm?.focus();
+    return;
+  }
+  if (currentPassword === newPassword) {
+    setChangePasswordStatus("New password must be different from current password.", "#ffb3b3");
+    ui.changePasswordNext?.focus();
+    return;
+  }
+
+  if (ui.changePasswordBtn) ui.changePasswordBtn.disabled = true;
+  setChangePasswordStatus("Updating password...", "#9ad9ff");
+  try {
+    await apiJson("/api/auth/change-password", {
+      method: "POST",
+      body: {
+        currentPassword,
+        newPassword,
+      },
+    });
+    if (ui.changePasswordCurrent) ui.changePasswordCurrent.value = "";
+    if (ui.changePasswordNext) ui.changePasswordNext.value = "";
+    if (ui.changePasswordConfirm) ui.changePasswordConfirm.value = "";
+    setChangePasswordStatus("Password changed successfully.", "#8df4ba");
+    setLoginStatus("Password updated successfully.", "#8df4ba");
+  } catch (err) {
+    setChangePasswordStatus(err.message || "Could not change password.", "#ffb3b3");
+  } finally {
+    if (ui.changePasswordBtn) ui.changePasswordBtn.disabled = false;
+  }
 }
 
 function buildStreakReminder(growth) {
@@ -2961,6 +5118,86 @@ function renderGrowthBonusHistory(history) {
     const statusText = isActive ? `active, exp ${expires}` : isClaimed ? `claimed ${claimed}` : "expired";
     p.textContent = `${formatActivityTime(row?.createdAt)} · ${refUser} deposited ${deposit} -> bonus ${bonus} (${statusText})`;
     ui.growthBonusHistory.appendChild(p);
+  });
+}
+
+function renderPromoterRewardHistory(history, rewardLimit = 250) {
+  if (!ui.growthPromoterHistory) return;
+  ui.growthPromoterHistory.innerHTML = "";
+  if (!Array.isArray(history) || !history.length) {
+    const empty = document.createElement("p");
+    empty.className = "activity-item";
+    empty.textContent = "No promoter reward activity yet. Share your promo code to start earning direct, second-level, and ladder rewards.";
+    ui.growthPromoterHistory.appendChild(empty);
+    return;
+  }
+  history.slice(0, 30).forEach((row) => {
+    const p = document.createElement("p");
+    const status = String(row?.status || "paid");
+    const statusClass = status === "pending"
+      ? "activity-withdraw"
+      : status === "claimable"
+        ? "activity-win"
+        : "activity-deposit";
+    p.className = `activity-item ${statusClass}`;
+    const deposit = fmtMoney(Number(row?.depositAmount || 0));
+    const reward = fmtMoney(Number(row?.rewardAmount || 0));
+    const seq = Math.max(1, Number(row?.sequenceNo || 1));
+    const rewardKind = String(row?.rewardKind || "qualified");
+    const created = row?.createdAt ? formatActivityTime(row.createdAt) : "-";
+    const holdUntil = row?.holdUntil ? formatActivityTime(row.holdUntil) : "";
+    const claimableAt = row?.claimableAt ? formatActivityTime(row.claimableAt) : "";
+    const paidAt = row?.paidAt ? formatActivityTime(row.paidAt) : "";
+    const rewardText = rewardKind === "direct"
+      ? `direct 2% reward on deposit ${deposit}`
+      : rewardKind === "indirect"
+        ? `second-level 1% reward on deposit ${deposit}`
+        : rewardLimit > 0
+          ? `qualified ladder reward ${fmtWhole(seq)} of ${fmtWhole(rewardLimit)} from first deposit ${deposit}`
+          : `qualified ladder reward ${fmtWhole(seq)} from first deposit ${deposit}`;
+    const statusText = status === "pending"
+      ? `pending review${holdUntil ? ` until ${holdUntil}` : ""}`
+      : status === "claimable"
+        ? `ready to claim${claimableAt ? ` from ${claimableAt}` : ""}`
+        : status === "paid"
+          ? `paid${paidAt ? ` ${paidAt}` : ""}`
+          : status;
+    p.textContent = `${created} · ${rewardText} -> reward ${reward} (${statusText})`;
+    ui.growthPromoterHistory.appendChild(p);
+  });
+}
+
+function renderGrowthReferralsDetails(details) {
+  if (!ui.growthReferralsList) return;
+  ui.growthReferralsList.innerHTML = "";
+  if (!Array.isArray(details) || !details.length) {
+    const empty = document.createElement("p");
+    empty.className = "activity-item";
+    empty.textContent = "No referral details yet. Invite users to start tracking deposits and earnings.";
+    ui.growthReferralsList.appendChild(empty);
+    return;
+  }
+
+  details.slice(0, 120).forEach((row) => {
+    const p = document.createElement("p");
+    p.className = "activity-item";
+    const code = String(row?.playerCode || row?.playerId || "Player");
+    const phone = String(row?.phoneMasked || row?.phone || "");
+    const depositsCount = Math.max(0, Number(row?.depositsCount || 0));
+    const depositsTotal = fmtMoney(Number(row?.depositsTotal || 0));
+    const referralEarned = fmtMoney(Number(row?.referralBonusEarned || 0));
+    const referralClaimed = fmtMoney(Number(row?.referralBonusClaimed || 0));
+    const referralActive = fmtMoney(Number(row?.referralBonusActive || 0));
+    const promoterEarned = fmtMoney(Number(row?.promoterRewardsEarned || 0));
+    const betsCount = Math.max(0, Number(row?.betsCount || 0));
+    const betAmount = fmtMoney(Number(row?.betAmountTotal || 0));
+    const joinedAt = row?.referredAt ? formatActivityTime(row.referredAt) : "-";
+    const qualified = row?.firstQualifiedDepositAt ? "qualified" : "pending qualification";
+    p.textContent =
+      `${joinedAt} · ${code}${phone ? ` (${phone})` : ""} · deposits ${fmtWhole(depositsCount)} (${depositsTotal}) · ` +
+      `your referral bonus ${referralEarned} (claimed ${referralClaimed}, active ${referralActive}) · ` +
+      `promoter rewards ${promoterEarned} · bets ${fmtWhole(betsCount)} (${betAmount}) · ${qualified}`;
+    ui.growthReferralsList.appendChild(p);
   });
 }
 
@@ -3006,12 +5243,37 @@ function renderGrowthProfile() {
     if (ui.growthReferralCode) ui.growthReferralCode.textContent = "-";
     if (ui.growthReferralLink) ui.growthReferralLink.textContent = "-";
     if (ui.growthReferrals) ui.growthReferrals.textContent = "0";
+    if (ui.walletReferralCode) ui.walletReferralCode.textContent = "-";
+    if (ui.walletReferralLink) ui.walletReferralLink.textContent = "-";
+    if (ui.walletReferralCount) ui.walletReferralCount.textContent = "0";
+    if (ui.growthPromoterCard) ui.growthPromoterCard.hidden = true;
+    if (ui.growthPromoterStatus) ui.growthPromoterStatus.textContent = "Inactive";
+    if (ui.growthPromoterCode) ui.growthPromoterCode.textContent = "-";
+    if (ui.growthPromoterReferrals) ui.growthPromoterReferrals.textContent = "0";
+    if (ui.growthPromoterQualified) ui.growthPromoterQualified.textContent = "0";
+    if (ui.growthPromoterRewarded) ui.growthPromoterRewarded.textContent = "0";
+    if (ui.growthPromoterEarned) ui.growthPromoterEarned.textContent = fmtMoney(0);
+    if (ui.growthPromoterCount) ui.growthPromoterCount.textContent = "0 / 250";
+    if (ui.growthPromoterTier) ui.growthPromoterTier.textContent = "-";
+    if (ui.growthPromoterProgram) ui.growthPromoterProgram.textContent = "--";
+    if (ui.growthPromoterClaimable) ui.growthPromoterClaimable.textContent = fmtMoney(0);
+    if (ui.growthPromoterPending) ui.growthPromoterPending.textContent = fmtMoney(0);
+    if (ui.growthPromoterClaimBtn) {
+      ui.growthPromoterClaimBtn.disabled = true;
+      ui.growthPromoterClaimBtn.textContent = "Claim Promoter Rewards";
+    }
+    setPromoterClaimStatus("Promoter rewards are paid to your balance once eligible.");
+    if (ui.growthPromoterHint) ui.growthPromoterHint.textContent = "Promoter tools sync automatically.";
+    renderPromoterRewardHistory([]);
     if (ui.growthCopyCodeBtn) ui.growthCopyCodeBtn.disabled = true;
     if (ui.growthCopyLinkBtn) ui.growthCopyLinkBtn.disabled = true;
     if (ui.growthShareBtn) ui.growthShareBtn.disabled = true;
     if (ui.growthShareWhatsappBtn) ui.growthShareWhatsappBtn.disabled = true;
     if (ui.growthShareTelegramBtn) ui.growthShareTelegramBtn.disabled = true;
     if (ui.growthShareXBtn) ui.growthShareXBtn.disabled = true;
+    if (ui.walletReferralCopyCodeBtn) ui.walletReferralCopyCodeBtn.disabled = true;
+    if (ui.walletReferralCopyLinkBtn) ui.walletReferralCopyLinkBtn.disabled = true;
+    if (ui.walletReferralShareBtn) ui.walletReferralShareBtn.disabled = true;
     if (ui.growthApplyCode) {
       ui.growthApplyCode.value = "";
       ui.growthApplyCode.disabled = true;
@@ -3029,27 +5291,31 @@ function renderGrowthProfile() {
     }
     if (ui.growthRedeemBtn) ui.growthRedeemBtn.disabled = true;
     if (ui.growthRedeemHint) {
-      ui.growthRedeemHint.textContent = "Redeem 5 points = KES 1. Invite a friend: when they make their first valid deposit, you get 12 points and they get 8 points.";
+      ui.growthRedeemHint.textContent = "Redeem 5 points = KES 1 to Bonus Wallet (bet-only). Invite a friend: when they make their first valid deposit, you get 12 points and they get 8 points.";
     }
     if (ui.growthBonusPending) ui.growthBonusPending.textContent = fmtMoney(0);
+    if (ui.growthBonusLocked) ui.growthBonusLocked.textContent = fmtMoney(0);
     if (ui.growthBonusRollover) ui.growthBonusRollover.textContent = fmtMoney(0);
     if (ui.growthBonusClaimBtn) {
       ui.growthBonusClaimBtn.disabled = true;
       ui.growthBonusClaimBtn.textContent = "Claim Referral Bonus";
     }
     renderGrowthBonusHistory([]);
-    setGrowthBonusStatus("Referral bonus entries are claimable and credited to Bonus Wallet (bet only).");
+    renderGrowthReferralsDetails([]);
+    setGrowthBonusStatus("Referral bonus entries are claimable and stay locked until the referred deposit is wagered.");
     if (ui.accountsBonusDot) ui.accountsBonusDot.hidden = true;
     if (ui.growthMissionClaim) ui.growthMissionClaim.textContent = "Daily claim: pending";
     if (ui.growthMissionBet) ui.growthMissionBet.textContent = "First bet today: pending";
     if (ui.growthMissionDeposit) ui.growthMissionDeposit.textContent = "First deposit today: pending";
     renderGrowthBoard([]);
     setGrowthStatus("Login to activate growth rewards.");
+    renderStreakHub();
     return;
   }
 
   const growth = state.growth;
   if (!growth || typeof growth !== "object") {
+    document.body.classList.remove("promoter-mode");
     if (ui.growthApplyCode) {
       ui.growthApplyCode.disabled = false;
       ui.growthApplyCode.placeholder = "Enter referral code";
@@ -3065,19 +5331,44 @@ function renderGrowthProfile() {
     }
     if (ui.growthRedeemBtn) ui.growthRedeemBtn.disabled = true;
     if (ui.growthBonusPending) ui.growthBonusPending.textContent = fmtMoney(0);
+    if (ui.growthBonusLocked) ui.growthBonusLocked.textContent = fmtMoney(0);
     if (ui.growthBonusRollover) ui.growthBonusRollover.textContent = fmtMoney(0);
     if (ui.growthBonusClaimBtn) {
       ui.growthBonusClaimBtn.disabled = true;
       ui.growthBonusClaimBtn.textContent = "Claim Referral Bonus";
     }
     renderGrowthBonusHistory([]);
+    renderGrowthReferralsDetails([]);
     setGrowthBonusStatus("Syncing bonus wallet...", "#9ad9ff");
     if (ui.accountsBonusDot) ui.accountsBonusDot.hidden = true;
     if (ui.growthMissionClaim) ui.growthMissionClaim.textContent = "Daily claim: pending";
     if (ui.growthMissionBet) ui.growthMissionBet.textContent = "First bet today: pending";
     if (ui.growthMissionDeposit) ui.growthMissionDeposit.textContent = "First deposit today: pending";
+    if (ui.growthPromoterCard) ui.growthPromoterCard.hidden = true;
+    if (ui.growthPromoterReferrals) ui.growthPromoterReferrals.textContent = "0";
+    if (ui.growthPromoterQualified) ui.growthPromoterQualified.textContent = "0";
+    if (ui.growthPromoterRewarded) ui.growthPromoterRewarded.textContent = "0";
+    if (ui.growthPromoterTier) ui.growthPromoterTier.textContent = "-";
+    if (ui.growthPromoterProgram) ui.growthPromoterProgram.textContent = "--";
+    if (ui.growthPromoterCount) ui.growthPromoterCount.textContent = "0 / 250";
+    if (ui.growthPromoterClaimable) ui.growthPromoterClaimable.textContent = fmtMoney(0);
+    if (ui.growthPromoterPending) ui.growthPromoterPending.textContent = fmtMoney(0);
+    if (ui.growthPromoterClaimBtn) {
+      ui.growthPromoterClaimBtn.disabled = true;
+      ui.growthPromoterClaimBtn.textContent = "Claim Promoter Rewards";
+    }
+    setPromoterClaimStatus("Promoter rewards are paid to your balance once eligible.");
+    if (ui.growthPromoterHint) ui.growthPromoterHint.textContent = "Promoter tools sync automatically.";
+    renderPromoterRewardHistory([]);
+    if (ui.walletReferralCode) ui.walletReferralCode.textContent = "-";
+    if (ui.walletReferralLink) ui.walletReferralLink.textContent = "-";
+    if (ui.walletReferralCount) ui.walletReferralCount.textContent = "0";
+    if (ui.walletReferralCopyCodeBtn) ui.walletReferralCopyCodeBtn.disabled = true;
+    if (ui.walletReferralCopyLinkBtn) ui.walletReferralCopyLinkBtn.disabled = true;
+    if (ui.walletReferralShareBtn) ui.walletReferralShareBtn.disabled = true;
     renderGrowthBoard([]);
     setGrowthStatus("Syncing growth profile...", "#9ad9ff");
+    renderStreakHub();
     return;
   }
 
@@ -3099,20 +5390,116 @@ function renderGrowthProfile() {
   const referralDepositStreakPts = Math.max(0, Number(growth?.policy?.referralDepositBonus?.streakPointsPerEligibleDeposit) || 5);
   const bonusExpiryDays = Math.max(1, Number(growth?.policy?.referralDepositBonus?.bonusExpiryDays) || 30);
   const bonusBalance = Math.max(0, Number(growth?.bonusWallet?.balance) || state.bonusBalance || 0);
+  const bonusLockedBalance = Math.max(0, Number(growth?.bonusWallet?.lockedBalance) || state.bonusLockedBalance || 0);
   const bonusRolloverRemaining = Math.max(0, Number(growth?.bonusWallet?.rolloverRemaining) || state.bonusRolloverRemaining || 0);
   const bonusHistoryCount = Math.max(0, Number(growth?.referralDepositBonus?.activeCount) || 0);
+  const promoterEnabled = !!growth?.promoter?.enabled;
+  const promoterCode = String(growth?.promoter?.code || "").trim();
+  const promoterRewards = Number(growth?.promoter?.rewards?.totalRewards || 0);
+  const promoterRewardCount = Number(
+    growth?.promoter?.rewardedDepositsCount
+    ?? growth?.promo?.rewardedDepositsCount
+    ?? growth?.promoter?.rewardedDeposits
+    ?? growth?.promoter?.rewards?.rewardsCount
+    ?? 0
+  );
+  const promoterQualifiedRewardCount = Number(
+    growth?.promoter?.qualifiedRewardProgress
+    ?? growth?.promoter?.qualifiedReferrals
+    ?? growth?.totalReferredQualified
+    ?? growth?.promoter?.rewards?.qualifiedRewardCount
+    ?? 0
+  );
+  const promoterReferrals = Math.max(
+    0,
+    Number(growth?.promoter?.referralsCount ?? 0),
+    Number(growth?.totalReferrals ?? 0),
+    Number(growth?.totalReferredUsers ?? 0)
+  );
+  const promoterQualified = Math.max(
+    0,
+    Number(growth?.promoter?.qualifiedReferrals ?? 0),
+    Number(growth?.totalQualifiedReferrals ?? 0),
+    Number(growth?.totalReferredQualified ?? 0)
+  );
+  const promoterQualifiedLadder = Math.max(
+    0,
+    Number(promoterQualifiedRewardCount || 0),
+    promoterQualified
+  );
+  const promoterQualifiedRewardMaxReferrals = Math.max(1, Number(growth?.policy?.promoter?.qualifiedRewardMaxReferrals) || 250);
+  const promoterClaimMinAmount = Math.max(0, Number(growth?.policy?.promoter?.claimMinAmount) || 0);
+  const promoterClaimableAmount = Math.max(0, Number(growth?.promoter?.rewards?.claimableAmount || 0));
+  const promoterClaimableCount = Math.max(0, Number(growth?.promoter?.rewards?.claimableCount || 0));
+  const promoterPendingAmount = Math.max(0, Number(growth?.promoter?.rewards?.pendingAmount || 0));
+  const promoterSecondLevelRewardRate = Math.max(0, Number(growth?.policy?.promoter?.secondLevelRewardRatePercent) || 1);
+  const promoterLadderRewardPerStepKes = Math.max(0, Number(growth?.policy?.promoter?.qualifiedLadderRewardPerStepKes) || 10);
+  const promoterLadderStepDepositKes = Math.max(1, Number(growth?.policy?.promoter?.qualifiedLadderStepDepositKes) || 100);
+  const promoterHistory = Array.isArray(growth?.promoter?.rewards?.history) ? growth.promoter.rewards.history : [];
 
   if (ui.growthPoints) ui.growthPoints.textContent = fmtWhole(points);
   if (ui.growthStreak) ui.growthStreak.textContent = fmtWhole(streak);
   if (ui.growthReferralCode) ui.growthReferralCode.textContent = myCode || "-";
   if (ui.growthReferralLink) ui.growthReferralLink.textContent = myLink || "-";
   if (ui.growthReferrals) ui.growthReferrals.textContent = fmtWhole(referrals);
+  if (ui.walletReferralCode) ui.walletReferralCode.textContent = myCode || "-";
+  if (ui.walletReferralLink) ui.walletReferralLink.textContent = myLink || "-";
+  if (ui.walletReferralCount) ui.walletReferralCount.textContent = fmtWhole(referrals);
+  if (ui.growthPromoterCard) ui.growthPromoterCard.hidden = !promoterEnabled;
+  document.body.classList.toggle("promoter-mode", !!promoterEnabled);
+  if (ui.growthPromoterStatus) ui.growthPromoterStatus.textContent = promoterEnabled ? "Promoter system active" : "Inactive";
+  if (ui.growthPromoterTier) ui.growthPromoterTier.textContent = promoterEnabled ? "Direct 2% / second-level +1%" : "-";
+  if (ui.growthPromoterCode) ui.growthPromoterCode.textContent = promoterEnabled ? (promoterCode || "-") : "-";
+  if (ui.growthPromoterReferrals) ui.growthPromoterReferrals.textContent = fmtWhole(promoterReferrals);
+  if (ui.growthPromoterQualified) ui.growthPromoterQualified.textContent = fmtWhole(promoterQualified);
+  if (ui.growthPromoterRewarded) ui.growthPromoterRewarded.textContent = fmtWhole(promoterRewardCount);
+  if (ui.growthPromoterEarned) ui.growthPromoterEarned.textContent = fmtMoney(promoterRewards);
+  if (ui.growthPromoterCount) {
+    ui.growthPromoterCount.textContent = `${fmtWhole(promoterQualifiedLadder)} / ${fmtWhole(promoterQualifiedRewardMaxReferrals)}`;
+  }
+  if (ui.growthPromoterClaimable) ui.growthPromoterClaimable.textContent = fmtMoney(promoterClaimableAmount);
+  if (ui.growthPromoterPending) ui.growthPromoterPending.textContent = fmtMoney(promoterPendingAmount);
+  if (ui.growthPromoterProgram) {
+    ui.growthPromoterProgram.textContent = promoterEnabled
+      ? `Direct referrals earn 2% on every completed deposit. Second-level referrals add ${promoterSecondLevelRewardRate.toFixed(0)}% when the middle user is not a promoter. Qualified ladder rewards pay KES ${fmtWhole(promoterLadderRewardPerStepKes)} per started KES ${fmtWhole(promoterLadderStepDepositKes)} on a referral's first completed deposit and stop at the first ${fmtWhole(promoterQualifiedRewardMaxReferrals)} qualified referrals.`
+      : "--";
+  }
+  if (ui.growthPromoterHint) {
+    ui.growthPromoterHint.textContent = promoterEnabled
+      ? `Completed deposits from direct referrals pay 2% automatically. Second-level referrals pay an extra ${promoterSecondLevelRewardRate.toFixed(0)}% when the middle user is not a promoter. Ladder rewards pay KES ${fmtWhole(promoterLadderRewardPerStepKes)} per started KES ${fmtWhole(promoterLadderStepDepositKes)} on first completed deposits and stop after the first ${fmtWhole(promoterQualifiedRewardMaxReferrals)} qualified referrals.`
+      : "Promoter tools sync automatically.";
+  }
+  if (ui.growthPromoterClaimBtn) {
+    const canClaimPromoter = promoterEnabled
+      && promoterClaimableCount > 0
+      && promoterClaimableAmount >= promoterClaimMinAmount
+      && !isAccountRestricted();
+    ui.growthPromoterClaimBtn.disabled = !canClaimPromoter;
+    ui.growthPromoterClaimBtn.textContent = promoterClaimableCount > 0
+      ? `Claim Promoter Rewards (${fmtWhole(promoterClaimableCount)})`
+      : "Claim Promoter Rewards";
+  }
+  if (!promoterEnabled) {
+    setPromoterClaimStatus("Promoter rewards are paid to your balance once eligible.");
+  } else if (promoterClaimableCount > 0 && promoterClaimableAmount >= promoterClaimMinAmount) {
+    setPromoterClaimStatus(`Claim ${fmtMoney(promoterClaimableAmount)} from ${fmtWhole(promoterClaimableCount)} ready reward entr${promoterClaimableCount === 1 ? "y" : "ies"}.`, "#8df4ba");
+  } else if (promoterClaimableCount > 0 && promoterClaimMinAmount > promoterClaimableAmount) {
+    setPromoterClaimStatus(`Ready amount ${fmtMoney(promoterClaimableAmount)} is below minimum claim ${fmtMoney(promoterClaimMinAmount)}.`, "#ffd38f");
+  } else if (promoterPendingAmount > 0) {
+    setPromoterClaimStatus(`Pending review amount: ${fmtMoney(promoterPendingAmount)}. It will auto-unlock after hold.`, "#9ad9ff");
+  } else {
+    setPromoterClaimStatus("No promoter reward is ready yet. Direct referrals earn 2% on completed deposits, second-level referrals earn 1% when the middle user is not a promoter, and ladder rewards unlock on first completed deposits.", "#93a7c5");
+  }
+  renderPromoterRewardHistory(promoterEnabled ? promoterHistory : [], promoterQualifiedRewardMaxReferrals);
   if (ui.growthCopyCodeBtn) ui.growthCopyCodeBtn.disabled = !myCode;
   if (ui.growthCopyLinkBtn) ui.growthCopyLinkBtn.disabled = !myLink;
   if (ui.growthShareBtn) ui.growthShareBtn.disabled = !myLink;
   if (ui.growthShareWhatsappBtn) ui.growthShareWhatsappBtn.disabled = !myLink;
   if (ui.growthShareTelegramBtn) ui.growthShareTelegramBtn.disabled = !myLink;
   if (ui.growthShareXBtn) ui.growthShareXBtn.disabled = !myLink;
+  if (ui.walletReferralCopyCodeBtn) ui.walletReferralCopyCodeBtn.disabled = !myCode;
+  if (ui.walletReferralCopyLinkBtn) ui.walletReferralCopyLinkBtn.disabled = !myLink;
+  if (ui.walletReferralShareBtn) ui.walletReferralShareBtn.disabled = !myLink;
 
   const canApplyReferral = !referredByCode;
   if (ui.growthApplyCode) {
@@ -3139,9 +5526,10 @@ function renderGrowthProfile() {
   if (ui.growthRedeemBtn) ui.growthRedeemBtn.disabled = points < minRedeemPoints;
   if (ui.growthRedeemHint) {
     ui.growthRedeemHint.textContent =
-      `Redeem ${fmtWhole(pointsPerKes)} points = KES 1. Invite a friend: when they make their first valid deposit, you get ${fmtWhole(referrerQualifiedPts)} points and they get ${fmtWhole(refereeQualifiedPts)} points.`;
+      `Redeem ${fmtWhole(pointsPerKes)} points = KES 1 to Bonus Wallet (bet-only). Invite a friend: when they make their first valid deposit, you get ${fmtWhole(referrerQualifiedPts)} points and they get ${fmtWhole(refereeQualifiedPts)} points.`;
   }
   if (ui.growthBonusPending) ui.growthBonusPending.textContent = fmtMoney(bonusBalance);
+  if (ui.growthBonusLocked) ui.growthBonusLocked.textContent = fmtMoney(bonusLockedBalance);
   if (ui.growthBonusRollover) ui.growthBonusRollover.textContent = fmtMoney(bonusRolloverRemaining);
   if (ui.growthBonusClaimBtn) {
     ui.growthBonusClaimBtn.disabled = bonusHistoryCount <= 0;
@@ -3150,9 +5538,10 @@ function renderGrowthProfile() {
       : "Claim Referral Bonus";
   }
   renderGrowthBonusHistory(growth?.referralDepositBonus?.history);
-  if (bonusBalance > 0) {
+  renderGrowthReferralsDetails(growth?.referralsDetail);
+  if (bonusBalance > 0 || bonusLockedBalance > 0) {
     setGrowthBonusStatus(
-      `Bonus wallet active: ${fmtMoney(bonusBalance)}. Rollover left ${fmtMoney(bonusRolloverRemaining)} before profit unlock.`,
+      `Bonus wallet active: ${fmtMoney(bonusBalance)} spendable, ${fmtMoney(bonusLockedBalance)} locked. Rollover left ${fmtMoney(bonusRolloverRemaining)} before profit unlock.`,
       "#8df4ba"
     );
   } else {
@@ -3161,7 +5550,7 @@ function renderGrowthProfile() {
       "#93a7c5"
     );
   }
-  if (ui.accountsBonusDot) ui.accountsBonusDot.hidden = bonusBalance <= 0 && bonusHistoryCount <= 0;
+  if (ui.accountsBonusDot) ui.accountsBonusDot.hidden = bonusBalance <= 0 && bonusLockedBalance <= 0 && bonusHistoryCount <= 0;
 
   if (ui.growthMissionClaim) ui.growthMissionClaim.textContent = `Daily claim: ${claimAvailable ? "pending" : "done"}`;
   if (ui.growthMissionBet) ui.growthMissionBet.textContent = `First bet today: ${firstBetDone ? "done" : "pending"}`;
@@ -3170,11 +5559,17 @@ function renderGrowthProfile() {
 
   if (claimAvailable) {
     setGrowthStatus("Daily reward available. Claim now.", "#9ad9ff");
+  } else if (promoterEnabled) {
+    setGrowthStatus(
+      `Promoter system active (${promoterCode || "code ready"}). Track direct 2%, second-level +1%, and ladder rewards in real time.`,
+      "#8df4ba"
+    );
   } else if (referredByCode) {
     setGrowthStatus(`Referral linked with ${referredByCode}. Claimable bonus entries: ${fmtWhole(bonusHistoryCount)}.`, "#8df4ba");
   } else {
     setGrowthStatus("Referral code can only be applied once.");
   }
+  renderStreakHub();
 }
 
 function applyGrowthProfile(profile, statusText = "", statusColor = "#8df4ba") {
@@ -3183,11 +5578,16 @@ function applyGrowthProfile(profile, statusText = "", statusColor = "#8df4ba") {
     if (Number.isFinite(Number(profile?.bonusWallet?.balance))) {
       state.bonusBalance = Number(profile.bonusWallet.balance);
     }
+    if (Number.isFinite(Number(profile?.bonusWallet?.lockedBalance))) {
+      state.bonusLockedBalance = Number(profile.bonusWallet.lockedBalance);
+    }
     if (Number.isFinite(Number(profile?.bonusWallet?.rolloverRemaining))) {
       state.bonusRolloverRemaining = Number(profile.bonusWallet.rolloverRemaining);
     }
   }
+  refreshLockedBalanceFromCurrentSources();
   renderGrowthProfile();
+  maybeShowPromoterWelcome(state.growth);
   if (statusText) setGrowthStatus(statusText, statusColor);
 }
 
@@ -3210,10 +5610,15 @@ async function fetchGrowthProfile(opts = {}) {
       if (Number.isFinite(Number(data.growth?.bonusWallet?.balance))) {
         state.bonusBalance = Number(data.growth.bonusWallet.balance);
       }
+      if (Number.isFinite(Number(data.growth?.bonusWallet?.lockedBalance))) {
+        state.bonusLockedBalance = Number(data.growth.bonusWallet.lockedBalance);
+      }
       if (Number.isFinite(Number(data.growth?.bonusWallet?.rolloverRemaining))) {
         state.bonusRolloverRemaining = Number(data.growth.bonusWallet.rolloverRemaining);
       }
+      refreshLockedBalanceFromCurrentSources();
       renderGrowthProfile();
+      maybeScheduleNativeRetentionReminders().catch(() => {});
       return data.growth;
     }
   } catch (err) {
@@ -3234,6 +5639,7 @@ async function claimDailyReward() {
   }
   if (ui.growthClaimBtn) ui.growthClaimBtn.disabled = true;
   setGrowthStatus("Claiming daily reward...", "#9ad9ff");
+  setStreakStatus("Claiming daily streak...", "#9ad9ff");
   try {
     const data = await apiJson("/api/growth/claim-daily", {
       method: "POST",
@@ -3243,13 +5649,18 @@ async function claimDailyReward() {
     const pointsAwarded = Number(data?.claim?.pointsAwarded || 0);
     if (growth && typeof growth === "object") {
       applyGrowthProfile(growth, `Daily reward claimed: +${fmtWhole(pointsAwarded)} points.`, "#8df4ba");
+      setStreakStatus(`Daily streak claimed: +${fmtWhole(pointsAwarded)} points.`, "#8df4ba");
+      triggerStreakBurst();
     } else {
       setGrowthStatus("Daily reward claimed.", "#8df4ba");
+      setStreakStatus("Daily streak claimed.", "#8df4ba");
+      triggerStreakBurst();
       await fetchGrowthProfile();
     }
   } catch (err) {
     renderGrowthProfile();
     setGrowthStatus(err.message || "Daily claim failed.", "#ffb3b3");
+    setStreakStatus(err.message || "Daily streak claim failed.", "#ffb3b3");
   }
 }
 
@@ -3306,6 +5717,7 @@ async function redeemGrowthPoints() {
   }
   if (ui.growthRedeemBtn) ui.growthRedeemBtn.disabled = true;
   setGrowthStatus("Redeeming points...", "#9ad9ff");
+  setStreakStatus("Withdrawing streak points to Bonus Wallet...", "#9ad9ff");
   try {
     const data = await apiJson("/api/growth/redeem-points", {
       method: "POST",
@@ -3320,8 +5732,11 @@ async function redeemGrowthPoints() {
     }
     const newBonusBalance = Number(data?.wallet?.bonusBalance);
     if (Number.isFinite(newBonusBalance)) state.bonusBalance = newBonusBalance;
+    const newBonusLockedBalance = Number(data?.wallet?.bonusLockedBalance);
+    if (Number.isFinite(newBonusLockedBalance)) state.bonusLockedBalance = newBonusLockedBalance;
     const newBonusRollover = Number(data?.wallet?.bonusRolloverRemaining);
     if (Number.isFinite(newBonusRollover)) state.bonusRolloverRemaining = newBonusRollover;
+    refreshLockedBalanceFromCurrentSources();
     const growth = data?.redeem?.growth || data?.growth || null;
     if (growth && typeof growth === "object") {
       state.growth = growth;
@@ -3331,10 +5746,12 @@ async function redeemGrowthPoints() {
     renderGrowthProfile();
     updateUi();
     saveState();
-    setGrowthStatus(`Redeemed ${fmtWhole(pointsUsed)} points for ${fmtMoney(credited)}.`, "#8df4ba");
+    setGrowthStatus(`Moved ${fmtWhole(pointsUsed)} points as ${fmtMoney(credited)} to Bonus Wallet.`, "#8df4ba");
+    setStreakStatus(`Moved ${fmtWhole(pointsUsed)} points to Bonus Wallet (${fmtMoney(credited)}).`, "#8df4ba");
   } catch (err) {
     renderGrowthProfile();
     setGrowthStatus(err.message || "Redeem failed.", "#ffb3b3");
+    setStreakStatus(err.message || "Withdraw to Bonus Wallet failed.", "#ffb3b3");
   } finally {
     if (ui.growthRedeemBtn) ui.growthRedeemBtn.disabled = false;
   }
@@ -3361,8 +5778,11 @@ async function claimReferralWithdrawBonus() {
     const claimCount = Number(data?.claim?.count || 0);
     const newBonusBalance = Number(data?.wallet?.bonusBalance);
     if (Number.isFinite(newBonusBalance)) state.bonusBalance = newBonusBalance;
+    const newBonusLockedBalance = Number(data?.wallet?.bonusLockedBalance);
+    if (Number.isFinite(newBonusLockedBalance)) state.bonusLockedBalance = newBonusLockedBalance;
     const newBonusRollover = Number(data?.wallet?.bonusRolloverRemaining);
     if (Number.isFinite(newBonusRollover)) state.bonusRolloverRemaining = newBonusRollover;
+    refreshLockedBalanceFromCurrentSources();
     const growth = data?.claim?.growth || data?.growth || null;
     if (growth && typeof growth === "object") {
       state.growth = growth;
@@ -3392,6 +5812,64 @@ async function claimReferralWithdrawBonus() {
   }
 }
 
+async function claimPromoterRewards() {
+  if (!requireAccountActive("Promoter claim")) {
+    setPromoterClaimStatus("Account restricted. Promoter payouts are paused for this account.", "#ffd38f");
+    return;
+  }
+  if (!isAuthenticated()) {
+    setPromoterClaimStatus("Login to claim promoter rewards.", "#ffb3b3");
+    return;
+  }
+  if (!state.growth?.promoter?.enabled) {
+    setPromoterClaimStatus("Promoter profile is not active on this account.", "#ffb3b3");
+    return;
+  }
+  if (ui.growthPromoterClaimBtn) ui.growthPromoterClaimBtn.disabled = true;
+  setPromoterClaimStatus("Claiming promoter rewards...", "#9ad9ff");
+  try {
+    const data = await apiJson("/api/growth/promoter/claim", {
+      method: "POST",
+      body: {},
+    });
+    const amount = Number(data?.claim?.amount || 0);
+    const count = Number(data?.claim?.count || 0);
+    const growth = data?.claim?.growth || data?.growth || null;
+    if (growth && typeof growth === "object") {
+      applyGrowthProfile(
+        growth,
+        `Promoter claim successful: ${fmtMoney(amount)} from ${fmtWhole(count)} entr${count === 1 ? "y" : "ies"}.`,
+        "#8df4ba"
+      );
+    } else {
+      await fetchGrowthProfile();
+      setGrowthStatus(`Promoter claim successful: ${fmtMoney(amount)}.`, "#8df4ba");
+    }
+    setPromoterClaimStatus(`Claim successful: ${fmtMoney(amount)} credited to cash balance.`, "#8df4ba");
+    showToast(`Promoter reward claimed: ${fmtMoney(amount)}`, "success");
+    await loadUserNotifications();
+  } catch (err) {
+    renderGrowthProfile();
+    setPromoterClaimStatus(err.message || "Promoter claim failed.", "#ffb3b3");
+  } finally {
+    const enabled = !!state.growth?.promoter?.enabled;
+    if (ui.growthPromoterClaimBtn) {
+      if (!enabled) {
+        ui.growthPromoterClaimBtn.disabled = true;
+        ui.growthPromoterClaimBtn.textContent = "Claim Promoter Rewards";
+      } else {
+        const claimableAmount = Math.max(0, Number(state.growth?.promoter?.rewards?.claimableAmount || 0));
+        const claimableCount = Math.max(0, Number(state.growth?.promoter?.rewards?.claimableCount || 0));
+        const claimMin = Math.max(0, Number(state.growth?.policy?.promoter?.claimMinAmount || 0));
+        ui.growthPromoterClaimBtn.disabled = !(claimableCount > 0 && claimableAmount >= claimMin && !isAccountRestricted());
+        ui.growthPromoterClaimBtn.textContent = claimableCount > 0
+          ? `Claim Promoter Rewards (${fmtWhole(claimableCount)})`
+          : "Claim Promoter Rewards";
+      }
+    }
+  }
+}
+
 function openReferralClaimModal() {
   const snapshot = getClaimableReferralBonusSnapshot();
   if (snapshot.activeCount <= 0 || snapshot.activeAmount <= 0) {
@@ -3404,6 +5882,7 @@ function openReferralClaimModal() {
 
 function closeReferralClaimModal() {
   setReferralClaimModalOpen(false);
+  flushPendingPromoterWelcome();
 }
 
 async function confirmReferralClaimFromModal() {
@@ -3440,7 +5919,92 @@ function promptDepositForShortfall(amountNeeded) {
   setDepositStatus(`Insufficient balance. Deposit at least ${fmtMoney(minTopUp)}.`, "#ffb3b3");
 }
 
+function clearDepositStatusPoll() {
+  if (depositStatusPollTimer) {
+    clearTimeout(depositStatusPollTimer);
+    depositStatusPollTimer = null;
+  }
+}
+
+async function pollPesapalDepositStatus(merchantReference, attempt = 0) {
+  const ref = String(merchantReference || "").trim();
+  if (!ref) return;
+  const maxAttempts = 120;
+  try {
+    const result = await apiJson(`/api/wallet/deposit/status?merchantReference=${encodeURIComponent(ref)}`, {
+      method: "GET",
+      retries: 0,
+    });
+    const status = String(result?.deposit?.status || "").toUpperCase();
+    if (status === "COMPLETED") {
+      const feeBreakdown = result?.deposit?.feeBreakdown || null;
+      const grossAmount = Number(result?.deposit?.amount ?? feeBreakdown?.grossAmount ?? 0);
+      const providerFee = Number(feeBreakdown?.providerFeeTotal ?? 0);
+      const netCredited = Number(result?.deposit?.creditedAmount ?? (grossAmount - providerFee));
+      const wallet = result?.wallet || null;
+      const newBalance = Number(wallet?.balance);
+      if (Number.isFinite(newBalance)) {
+        state.realBalance = newBalance;
+        if (state.gameMode === "real") state.balance = newBalance;
+      }
+      const newBonusBalance = Number(wallet?.bonusBalance);
+      if (Number.isFinite(newBonusBalance)) state.bonusBalance = newBonusBalance;
+      const newBonusLockedBalance = Number(wallet?.bonusLockedBalance);
+      if (Number.isFinite(newBonusLockedBalance)) state.bonusLockedBalance = newBonusLockedBalance;
+      const newBonusRollover = Number(wallet?.bonusRolloverRemaining);
+      if (Number.isFinite(newBonusRollover)) state.bonusRolloverRemaining = newBonusRollover;
+      refreshLockedBalanceFromCurrentSources();
+      if (wallet?.growth && typeof wallet.growth === "object") {
+        state.growth = wallet.growth;
+        renderGrowthProfile();
+      }
+      await loadWalletActivity();
+      state.pendingDeposit = null;
+      clearDepositStatusPoll();
+      setDepositProcessing(false);
+      const hasFeeNumbers = Number.isFinite(grossAmount) && grossAmount > 0 && Number.isFinite(providerFee);
+      if (hasFeeNumbers) {
+        setDepositStatus(
+          `Deposit confirmed. Gross ${fmtMoney(grossAmount)} - fee ${fmtMoney(Math.max(0, providerFee))} = credited ${fmtMoney(Math.max(0, netCredited))}.`,
+          "#8df4ba"
+        );
+      } else {
+        setDepositStatus("Deposit confirmed and wallet credited.", "#8df4ba");
+      }
+      setTimeout(() => setDepositStatus(`Minimum deposit is KES ${MIN_DEPOSIT_KES}.`), 3200);
+      if (ui.depositAmount) ui.depositAmount.value = String(MIN_DEPOSIT_KES);
+      saveState();
+      updateUi();
+      return;
+    }
+
+    if (status === "FAILED") {
+      state.pendingDeposit = null;
+      clearDepositStatusPoll();
+      setDepositProcessing(false);
+      setDepositStatus("Deposit was not completed. Please try again.", "#ffb3b3");
+      setTimeout(() => setDepositStatus(`Minimum deposit is KES ${MIN_DEPOSIT_KES}.`), 3200);
+      return;
+    }
+  } catch {
+    // Keep polling window alive on transient errors.
+  }
+
+  if (attempt >= maxAttempts) {
+    setDepositProcessing(false);
+    setDepositStatus("Deposit is still pending. Tap Deposit Status later to refresh.", "#ffd38f");
+    return;
+  }
+  depositStatusPollTimer = setTimeout(() => {
+    pollPesapalDepositStatus(ref, attempt + 1).catch(() => {});
+  }, 3000);
+}
+
 async function handleDeposit() {
+  if (isMaintenanceBlockedAction()) {
+    setDepositStatus(state.maintenanceNotice || DEFAULT_MAINTENANCE_NOTICE, "#ffb3b3");
+    return;
+  }
   if (!requireAccountActive("Deposits")) return;
   if (state.depositProcessing) return;
   if (state.gameMode === "real" && !isAuthenticated()) {
@@ -3460,6 +6024,28 @@ async function handleDeposit() {
     setDepositStatus(`Minimum deposit is KES ${MIN_DEPOSIT_KES}.`, "#ffb3b3");
     return;
   }
+  if (rounded > MAX_DEPOSIT_KES) {
+    setDepositStatus(`Maximum deposit is KES ${MAX_DEPOSIT_KES}.`, "#ffb3b3");
+    return;
+  }
+
+  // Keep popup creation inside the direct click event to avoid popup blockers.
+  let depositPopup = null;
+  if (state.gameMode === "real") {
+    try {
+      depositPopup = window.open("about:blank", "_blank");
+      if (depositPopup) {
+        try {
+          depositPopup.document.title = "CrashLift Deposit";
+          depositPopup.document.body.innerHTML = "<p style='font-family:sans-serif;padding:16px;'>Preparing secure checkout...</p>";
+        } catch {
+          // Ignore content-write failures.
+        }
+      }
+    } catch {
+      depositPopup = null;
+    }
+  }
 
   if (state.gameMode === "real") {
     try {
@@ -3469,31 +6055,79 @@ async function handleDeposit() {
         method: "POST",
         body: { amount: rounded },
       });
-      const newBalance = Number(result?.wallet?.balance);
-      if (Number.isFinite(newBalance)) {
-        state.realBalance = newBalance;
-        if (state.gameMode === "real") state.balance = newBalance;
+      const feeEstimate = result?.fees || result?.payment?.feeEstimate || null;
+      const payment = result?.payment || null;
+      if (payment && typeof payment === "object") {
+        const provider = String(payment.provider || "").trim().toLowerCase();
+        const redirectUrl = String(payment.redirectUrl || "").trim();
+        const hasExternalRedirect = /^https?:\/\//i.test(redirectUrl);
+        const merchantReference = String(payment.merchantReference || "").trim();
+        if (merchantReference) {
+          state.pendingDeposit = {
+            provider: provider || "payment",
+            merchantReference: merchantReference || "",
+            orderTrackingId: String(payment.orderTrackingId || ""),
+            amount: rounded,
+            startedAt: Date.now(),
+          };
+          const feeText = feeEstimate && Number.isFinite(Number(feeEstimate.providerFeeTotal))
+            ? ` Estimated provider fee: ${fmtMoney(Number(feeEstimate.providerFeeTotal))}.`
+            : "";
+
+          if (provider === "intasend") {
+            if (depositPopup && !depositPopup.closed) {
+              if (hasExternalRedirect) {
+                try {
+                  depositPopup.opener = null;
+                } catch {
+                  // Ignore opener-set failures.
+                }
+                depositPopup.location.href = redirectUrl;
+              } else {
+                try {
+                  depositPopup.close();
+                } catch {
+                  // Ignore close failures.
+                }
+              }
+            }
+            setDepositStatus(`Confirm the M-Pesa prompt on your phone. We are waiting for confirmation...${feeText}`, "#9ad9ff");
+            clearDepositStatusPoll();
+            pollPesapalDepositStatus(merchantReference, 0).catch(() => {});
+            saveState();
+            return;
+          }
+
+          if (hasExternalRedirect) {
+            if (!depositPopup || depositPopup.closed) {
+              setDepositProcessing(false);
+              setDepositStatus("Popup blocked. Allow popups, then tap Deposit again to continue securely.", "#ffb3b3");
+              return;
+            }
+            try {
+              depositPopup.opener = null;
+            } catch {
+              // Ignore opener-set failures.
+            }
+            depositPopup.location.href = redirectUrl;
+            setDepositStatus(`Complete payment in PesaPal tab. We are waiting for confirmation...${feeText}`, "#9ad9ff");
+            clearDepositStatusPoll();
+            pollPesapalDepositStatus(merchantReference, 0).catch(() => {});
+            saveState();
+            return;
+          }
+        }
       }
-      const newBonusBalance = Number(result?.wallet?.bonusBalance);
-      if (Number.isFinite(newBonusBalance)) state.bonusBalance = newBonusBalance;
-      const newBonusRollover = Number(result?.wallet?.bonusRolloverRemaining);
-      if (Number.isFinite(newBonusRollover)) state.bonusRolloverRemaining = newBonusRollover;
-      await loadWalletActivity();
-      if (result?.wallet?.growth && typeof result.wallet.growth === "object") {
-        state.growth = result.wallet.growth;
-        renderGrowthProfile();
-      }
-      const referralBonus = result?.wallet?.referralQualifiedAwarded
-        ? " Referral bonus unlocked: both inviter and invited user earned points."
-        : "";
-      setDepositStatus(`Deposit confirmed: ${fmtMoney(rounded)} added.${referralBonus}`, "#8df4ba");
-      setTimeout(() => setDepositStatus(`Minimum deposit is KES ${MIN_DEPOSIT_KES}.`), 3200);
-      if (ui.depositAmount) ui.depositAmount.value = String(MIN_DEPOSIT_KES);
-      setDepositProcessing(false);
-      saveState();
-      updateUi();
-      return;
+
+      throw new Error("Deposit could not start securely. No balance was changed.");
     } catch (err) {
+      if (depositPopup && !depositPopup.closed) {
+        try {
+          depositPopup.close();
+        } catch {
+          // Ignore close failures.
+        }
+      }
       setDepositProcessing(false);
       setDepositStatus(err.message || "Deposit failed.", "#ffb3b3");
       setTimeout(() => setDepositStatus(`Minimum deposit is KES ${MIN_DEPOSIT_KES}.`), 3200);
@@ -3524,7 +6158,18 @@ async function handleDeposit() {
   }, 850);
 }
 
+async function handleAccountPanelDeposit() {
+  if (ui.accountDepositAmount && ui.depositAmount) {
+    ui.depositAmount.value = String(ui.accountDepositAmount.value || "").trim();
+  }
+  await handleDeposit();
+}
+
 async function processWithdraw(amountRaw, setStatus) {
+  if (isMaintenanceBlockedAction()) {
+    setStatus(state.maintenanceNotice || DEFAULT_MAINTENANCE_NOTICE, "#ffb3b3");
+    return false;
+  }
   if (!requireAccountActive("Withdrawals")) return false;
   if (state.gameMode !== "real" || !isAuthenticated()) {
     setStatus("Switch to Real mode and login to withdraw.", "#ffb3b3");
@@ -3532,15 +6177,8 @@ async function processWithdraw(amountRaw, setStatus) {
   }
 
   const amount = Number(amountRaw);
-  const normalizedPhone = normalizeMpesaPhone(state.currentUser);
-
   if (!Number.isFinite(amount) || amount < MIN_WITHDRAW_KES) {
     setStatus(`Minimum withdrawal is KES ${MIN_WITHDRAW_KES}.`, "#ffb3b3");
-    return false;
-  }
-
-  if (!normalizedPhone) {
-    setStatus("Enter a valid M-Pesa number (07... or 2547...).", "#ffb3b3");
     return false;
   }
 
@@ -3551,7 +6189,7 @@ async function processWithdraw(amountRaw, setStatus) {
     payout,
     tax,
     netPayout,
-    phone: normalizedPhone,
+    phone: "registered payout number",
   });
   if (!confirmed) {
     setStatus("Withdrawal canceled.", "#9ad9ff");
@@ -3569,7 +6207,11 @@ async function processWithdraw(amountRaw, setStatus) {
         amount: payout,
       },
     });
-    const payoutPhone = normalizeMpesaPhone(result?.withdrawal?.phone) || normalizedPhone;
+    const payoutPhone = normalizeMpesaPhone(result?.withdrawal?.phone) || String(result?.withdrawal?.phone || "registered payout number");
+    const taxAmount = Number(result?.withdrawal?.tax ?? tax);
+    const b2cFee = Number(result?.withdrawal?.b2cFee ?? 0);
+    const providerFee = Number(result?.withdrawal?.providerFee ?? 0);
+    const amountToReceive = Number(result?.withdrawal?.amountToReceive ?? netPayout);
 
     const newBalance = Number(result?.wallet?.balance);
     if (Number.isFinite(newBalance)) {
@@ -3582,8 +6224,10 @@ async function processWithdraw(amountRaw, setStatus) {
     if (Number.isFinite(newBonusRollover)) state.bonusRolloverRemaining = newBonusRollover;
 
     await loadWalletActivity();
+    await loadWithdrawalsHistory();
+    const totalFee = round2(b2cFee + providerFee + taxAmount);
     setStatus(
-      `Withdrawal requested ${fmtMoney(payout)} to ${payoutPhone}. Service fee ${fmtMoney(tax)} (7.0%) deducted; amount to receive ${fmtMoney(netPayout)}.`,
+      `CrashLift payout confirmed. ${fmtMoney(amountToReceive)} to ${payoutPhone}. Transfer fee ${fmtMoney(totalFee)}. Enjoy your time. 👍`,
       "#8df4ba"
     );
     setTimeout(() => {
@@ -3593,7 +6237,7 @@ async function processWithdraw(amountRaw, setStatus) {
     showWithdrawModalLoading();
     if (withdrawModalTimer) clearTimeout(withdrawModalTimer);
     withdrawModalTimer = setTimeout(() => {
-      const msg = `${fmtMoney(netPayout)} to ${payoutPhone} has been submitted after ${fmtMoney(tax)} service fee deduction.`;
+      const msg = `CrashLift payout confirmed. ${fmtMoney(amountToReceive)} to ${payoutPhone}. Transfer fee ${fmtMoney(totalFee)}. Enjoy your time. 👍`;
       showWithdrawModalResult(msg);
       withdrawModalTimer = null;
     }, 950);
@@ -3632,6 +6276,49 @@ async function handleAccountPanelWithdraw() {
   if (!success) return;
 }
 
+async function handleMaintenanceSupportSubmit() {
+  if (!ui.maintenanceMessage) return;
+  const message = String(ui.maintenanceMessage.value || "").trim();
+  const contactRaw = String(ui.maintenanceContact?.value || "").trim();
+  if (message.length < 8) {
+    if (ui.maintenanceStatus) ui.maintenanceStatus.textContent = "Please enter at least 8 characters.";
+    return;
+  }
+  if (message.length > 700) {
+    if (ui.maintenanceStatus) ui.maintenanceStatus.textContent = "Message is too long. Keep it under 700 characters.";
+    return;
+  }
+  let contactPhone = null;
+  if (contactRaw) {
+    contactPhone = normalizeMpesaPhone(contactRaw);
+    if (!contactPhone) {
+      if (ui.maintenanceStatus) ui.maintenanceStatus.textContent = "Optional phone must be valid (07... or 2547...).";
+      return;
+    }
+  }
+
+  if (ui.maintenanceSendBtn) ui.maintenanceSendBtn.disabled = true;
+  if (ui.maintenanceStatus) ui.maintenanceStatus.textContent = "Sending to support...";
+  try {
+    await apiJson("/api/feedback", {
+      method: "POST",
+      body: {
+        category: "general",
+        message: `[maintenance] ${message}`,
+        page: "maintenance-overlay",
+        contactPhone: contactPhone || undefined,
+      },
+    });
+    if (ui.maintenanceMessage) ui.maintenanceMessage.value = "";
+    if (ui.maintenanceContact) ui.maintenanceContact.value = "";
+    if (ui.maintenanceStatus) ui.maintenanceStatus.textContent = "Message sent. Support will review it shortly.";
+  } catch (err) {
+    if (ui.maintenanceStatus) ui.maintenanceStatus.textContent = err?.message || "Could not send message.";
+  } finally {
+    if (ui.maintenanceSendBtn) ui.maintenanceSendBtn.disabled = false;
+  }
+}
+
 async function handleFeedbackSubmit() {
   if (!ui.feedbackMessage || !ui.feedbackType) return;
   const message = String(ui.feedbackMessage.value || "").trim();
@@ -3659,26 +6346,41 @@ async function handleFeedbackSubmit() {
   }
 
   if (ui.feedbackSendBtn) ui.feedbackSendBtn.disabled = true;
+  if (ui.feedbackScreenshot) ui.feedbackScreenshot.disabled = true;
+  if (ui.feedbackScreenshotClearBtn) ui.feedbackScreenshotClearBtn.disabled = true;
   if (ui.feedbackStatus) ui.feedbackStatus.textContent = "Sending feedback...";
   try {
+    const formData = new FormData();
+    formData.set("category", category);
+    formData.set("message", message);
+    formData.set("page", window.location.pathname);
+    if (contactPhone) {
+      formData.set("contactPhone", contactPhone);
+    }
+    if (feedbackAttachmentFile) {
+      const mime = String(feedbackAttachmentFile.type || "").toLowerCase();
+      if (!mime.startsWith("image/") && !mime.startsWith("video/")) {
+        throw new Error("Attachment must be an image or video.");
+      }
+      formData.set("attachment", feedbackAttachmentFile, feedbackAttachmentFile.name || "attachment");
+    }
     await apiJson("/api/feedback", {
       method: "POST",
-      body: {
-        category,
-        message,
-        contactPhone: contactPhone || undefined,
-        page: window.location.pathname,
-      },
+      timeoutMs: 120000,
+      body: formData,
     });
     if (ui.feedbackMessage) ui.feedbackMessage.value = "";
     if (ui.feedbackContact) ui.feedbackContact.value = "";
     if (ui.feedbackType) ui.feedbackType.value = "general";
+    clearFeedbackScreenshotSelection();
     if (ui.feedbackStatus) ui.feedbackStatus.textContent = "Message sent. Support will review it.";
     await fetchMySupportRequests({ silent: true });
   } catch (err) {
     if (ui.feedbackStatus) ui.feedbackStatus.textContent = err?.message || "Failed to send feedback.";
   } finally {
     if (ui.feedbackSendBtn) ui.feedbackSendBtn.disabled = false;
+    if (ui.feedbackScreenshot) ui.feedbackScreenshot.disabled = false;
+    if (ui.feedbackScreenshotClearBtn) ui.feedbackScreenshotClearBtn.disabled = false;
   }
 }
 
@@ -3727,6 +6429,27 @@ function renderMySupportRequests() {
     message.textContent = String(row?.message || "");
 
     wrap.append(top, message);
+
+    const attachmentUrl = String(row?.attachmentUrl || row?.screenshotUrl || "").trim();
+    if (attachmentUrl) {
+      const attachmentMime = String(row?.attachmentMime || "").toLowerCase();
+      const attachmentKind = attachmentMime.startsWith("video/")
+        ? "video"
+        : attachmentMime.startsWith("image/")
+          ? "image"
+          : "attachment";
+      const attachment = document.createElement("a");
+      attachment.className = "support-request-attachment";
+      attachment.href = attachmentUrl;
+      attachment.target = "_blank";
+      attachment.rel = "noopener noreferrer";
+      attachment.textContent = attachmentKind === "video"
+        ? "View video"
+        : attachmentKind === "image"
+          ? "View image"
+          : "View attachment";
+      wrap.append(attachment);
+    }
 
     const adminNote = String(row?.adminNote || "").trim();
     if (adminNote) {
@@ -3788,14 +6511,60 @@ function easeValue(current, target, dt, speed = 9) {
   return current + (target - current) * (1 - Math.exp(-speed * dt));
 }
 
+function normalizeFundSource(value) {
+  return value === "bonus" ? "bonus" : "cash";
+}
+
+function availableBetBalanceForSource(source) {
+  if (state.gameMode !== "real") return Math.max(0, Number(state.balance) || 0);
+  if (source === "bonus") return Math.max(0, Number(state.bonusBalance) || 0);
+  return Math.max(0, Number(state.realBalance) || 0);
+}
+
+function syncBetSourceControlsFromState() {
+  const showSource = state.gameMode === "real";
+  const hasBonus = Number(state.bonusBalance || 0) > 0.009;
+
+  state.bets.forEach((bet, slot) => {
+    const slotUi = ui.slots[slot];
+    if (!slotUi) return;
+    if (slotUi.sourceRow) slotUi.sourceRow.hidden = !showSource;
+    if (!slotUi.sourceCash || !slotUi.sourceBonus) return;
+
+    slotUi.sourceCash.disabled = !showSource;
+    slotUi.sourceBonus.disabled = !showSource || !hasBonus;
+
+    if (!showSource) {
+      bet.fundSource = "cash";
+      slotUi.sourceCash.checked = true;
+      slotUi.sourceBonus.checked = false;
+      return;
+    }
+
+    if (!hasBonus && normalizeFundSource(bet.fundSource) === "bonus") {
+      bet.fundSource = "cash";
+    }
+
+    const selected = normalizeFundSource(bet.fundSource);
+    slotUi.sourceCash.checked = selected === "cash";
+    slotUi.sourceBonus.checked = selected === "bonus" && hasBonus;
+
+    if (slotUi.sourceHint) {
+      slotUi.sourceHint.textContent = hasBonus ? "Choose cash or bonus balance." : "Bonus source appears when bonus is available.";
+    }
+  });
+}
+
 function readBetForm(slot) {
   const rawAmount = Number(ui.slots[slot].amountInput.value);
   const amount = sanitizeBetAmount(rawAmount);
   if (Number.isFinite(amount)) ui.slots[slot].amountInput.value = String(amount);
+  const bonusSelected = ui.slots[slot].sourceBonus?.checked === true;
+  const fundSource = normalizeFundSource(bonusSelected ? "bonus" : "cash");
   const autoBet = ui.slots[slot].autoBet.checked;
   const autoEnabled = CASHOUT_ENABLED && ui.slots[slot].autoEnabled.checked;
   const autoAt = Number(ui.slots[slot].autoAt.value);
-  return { amount, rawAmount, autoBet, autoEnabled, autoAt };
+  return { amount, rawAmount, fundSource, autoBet, autoEnabled, autoAt };
 }
 
 function queueBetForNextRound(slot, opts = {}) {
@@ -3819,11 +6588,12 @@ function queueBetForNextRound(slot, opts = {}) {
   const form = opts.betData || readBetForm(slot);
   const amount = sanitizeBetAmount(Number(form.amount));
   const rawAmount = Number(form.rawAmount ?? form.amount);
+  const fundSource = normalizeFundSource(form.fundSource ?? bet.fundSource);
   const autoBet = Boolean(form.autoBet);
   const autoEnabled = CASHOUT_ENABLED && Boolean(form.autoEnabled);
   const autoAt = Number(form.autoAt);
-  if (!Number.isFinite(amount) || amount <= 0) {
-    if (!silent) ui.message.innerHTML = '<span class="bad">Invalid amount.</span>';
+  if (!Number.isFinite(amount) || amount < MIN_STAKE_KES) {
+    if (!silent) ui.message.innerHTML = `<span class="bad">Minimum stake is ${fmtMoney(MIN_STAKE_KES)}.</span>`;
     return false;
   }
   if (rawAmount > MAX_BET_PER_SLOT) {
@@ -3838,6 +6608,7 @@ function queueBetForNextRound(slot, opts = {}) {
 
   bet.pendingNext = {
     amount,
+    fundSource,
     autoBet,
     autoEnabled,
     autoAt,
@@ -3846,7 +6617,7 @@ function queueBetForNextRound(slot, opts = {}) {
 
   updateBetStatus(
     slot,
-    `Pending ${fmtMoney(amount)} for next round${autoEnabled ? ` / cash@${fmtMult(autoAt)}` : ""}`,
+    `Pending ${fmtMoney(amount)}${state.gameMode === "real" ? ` / from ${fundSource}` : ""} for next round${autoEnabled ? ` / cash@${fmtMult(autoAt)}` : ""}`,
     "#ffc95a"
   );
   animateBetCard(slot, "neutral");
@@ -3928,10 +6699,10 @@ function updateActionButton(slot) {
   btn.disabled = true;
 }
 
-function saveState() {
+function buildStatePayload() {
   syncActiveWallet();
   persistCurrentUserAccount();
-  const payload = {
+  return {
     balance: state.balance,
     gameMode: state.gameMode,
     demoBalance: state.demoBalance,
@@ -3941,14 +6712,53 @@ function saveState() {
     accountActivityFilter: state.accountActivityFilter,
     musicMuted: state.musicMuted,
     houseEdgePercent: state.houseEdgePercent,
+    pendingDeposit: state.pendingDeposit && typeof state.pendingDeposit === "object"
+      ? {
+        provider: String(state.pendingDeposit.provider || ""),
+        merchantReference: String(state.pendingDeposit.merchantReference || ""),
+        orderTrackingId: String(state.pendingDeposit.orderTrackingId || ""),
+        amount: Number(state.pendingDeposit.amount || 0),
+        startedAt: Number(state.pendingDeposit.startedAt || Date.now()),
+      }
+      : null,
     betPrefs: state.bets.map((b) => ({
       amount: b.amount,
+      fundSource: normalizeFundSource(b.fundSource),
       autoBet: b.autoBet,
       autoEnabled: b.autoEnabled,
       autoAt: b.autoAt,
     })),
   };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+}
+
+function flushStateSave() {
+  stateSaveQueued = false;
+  if (stateSaveTimer) {
+    clearTimeout(stateSaveTimer);
+    stateSaveTimer = null;
+  }
+  const payload = buildStatePayload();
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore transient storage quota failures.
+  }
+}
+
+function saveState(opts = {}) {
+  if (opts && opts.immediate) {
+    flushStateSave();
+    return;
+  }
+  stateSaveQueued = true;
+  if (stateSaveTimer) return;
+  stateSaveTimer = setTimeout(() => {
+    if (!stateSaveQueued) {
+      stateSaveTimer = null;
+      return;
+    }
+    flushStateSave();
+  }, STATE_SAVE_DEBOUNCE_MS);
 }
 
 function loadState() {
@@ -3964,13 +6774,8 @@ function loadState() {
     if (typeof s.gameMode === "string" && (s.gameMode === "demo" || s.gameMode === "real")) {
       state.gameMode = s.gameMode;
     }
-    if (Array.isArray(s.history)) {
-      state.history = s.history
-        .filter((x) => typeof x === "number" && Number.isFinite(x))
-        .map((x) => Number(x.toFixed(2)))
-        .filter((x) => x >= 1 && x <= 250)
-        .slice(0, MAX_CRASH_HISTORY_ITEMS);
-    }
+    // Crash history is server-authoritative and synchronized globally.
+    // Ignore local cached history to prevent cross-user mismatch.
     if (Array.isArray(s.accountActivity)) {
       state.accountActivity = s.accountActivity
         .filter((x) => x && (x.type === "deposit" || x.type === "withdraw") && typeof x.amount === "number" && typeof x.at === "number")
@@ -3983,10 +6788,28 @@ function loadState() {
     }
     if (typeof s.musicMuted === "boolean") state.musicMuted = s.musicMuted;
     if (typeof s.houseEdgePercent === "number") state.houseEdgePercent = clamp(s.houseEdgePercent, 0, 20);
+    if (s.pendingDeposit && typeof s.pendingDeposit === "object") {
+      const provider = String(s.pendingDeposit.provider || "").trim();
+      const merchantReference = String(s.pendingDeposit.merchantReference || "").trim();
+      if (provider && merchantReference) {
+        state.pendingDeposit = {
+          provider,
+          merchantReference,
+          orderTrackingId: String(s.pendingDeposit.orderTrackingId || "").trim(),
+          amount: Number(s.pendingDeposit.amount || 0),
+          startedAt: Number(s.pendingDeposit.startedAt || Date.now()),
+        };
+      } else {
+        state.pendingDeposit = null;
+      }
+    } else {
+      state.pendingDeposit = null;
+    }
     if (Array.isArray(s.betPrefs)) {
       s.betPrefs.slice(0, state.bets.length).forEach((pref, i) => {
         if (!pref || typeof pref !== "object") return;
         if (typeof pref.amount === "number" && pref.amount > 0) state.bets[i].amount = sanitizeBetAmount(pref.amount);
+        if (typeof pref.fundSource === "string") state.bets[i].fundSource = normalizeFundSource(pref.fundSource);
         if (typeof pref.autoBet === "boolean") state.bets[i].autoBet = pref.autoBet;
         if (typeof pref.autoEnabled === "boolean") state.bets[i].autoEnabled = pref.autoEnabled;
         if (typeof pref.autoAt === "number" && pref.autoAt >= 1.01) state.bets[i].autoAt = pref.autoAt;
@@ -4100,13 +6923,9 @@ function renderCrashHistory(highlightLatest = false) {
   }
 }
 
-function addCrashHistory(v) {
-  state.history.unshift(v);
-  state.history = state.history.slice(0, MAX_CRASH_HISTORY_ITEMS);
-  state.tickerValues.unshift(v);
-  state.tickerValues = state.tickerValues.slice(0, 26);
-  renderCrashHistory(true);
-  renderTicker();
+function addCrashHistory(_v) {
+  // Keep history/ticker authoritative from server so all users see the same values.
+  fetchGlobalCrashHistory(CRASH_HISTORY_PREVIEW_COUNT).catch(() => {});
 }
 
 function resetFakeRound() {
@@ -4240,37 +7059,51 @@ function flushFakeFeed(limit = 20) {
     if (e.kind === "cash") {
       state.fake.payoutLive += e.payout;
       state.fake.settledCashPlayers += playersSettled;
-      pushFeed(`${e.name} exited ${fmtMult(e.m)} -> ${fmtMoney(e.payout)}`, "good");
     } else {
       state.fake.settledLossPlayers += playersSettled;
-      pushFeed(`${e.name} lost ${fmtMoney(e.wager)}`, "bad");
     }
   }
 }
 
 function updateStrategyStrip() {
   if (!ui.strategyAdjustment || !ui.strategyTarget) return;
-  const cap = Number(state.capTarget);
+  const cap = Number(state.capDisplayTarget);
   ui.strategyTarget.textContent = Number.isFinite(cap) && cap >= 1 ? fmtMult(cap) : "--";
   if (state.status === "waiting") {
-    ui.strategyAdjustment.textContent = "Cap is set. Final crash can still happen below this value.";
+    ui.strategyAdjustment.textContent = "Decision Lens: Limited time.";
     ui.strategyAdjustment.style.color = "#a9c5e8";
     return;
   }
   if (state.status === "running") {
-    ui.strategyAdjustment.textContent = "Cap shown, but live risk controls can still tighten crash lower.";
+    ui.strategyAdjustment.textContent = "Decision Lens: Limited time.";
     ui.strategyAdjustment.style.color = "#ffd6a3";
     return;
   }
-  ui.strategyAdjustment.textContent = "Round closed. Next cap will show before takeoff.";
+  ui.strategyAdjustment.textContent = "Round closed. Lens returns before takeoff.";
   ui.strategyAdjustment.style.color = "#93b9dd";
 }
 
-function updateUi(dt = 1 / 60) {
-  updateRiskPauseBanner();
-  ui.round.textContent = `Round #${state.round}`;
-  ui.multiplier.textContent = fmtMult(state.multiplier);
-  updateStrategyStrip();
+function renderLiveMultiplier() {
+  if (!ui.multiplier) return;
+  const target = Math.max(1, Number(state.multiplier) || 1);
+  const current = Math.max(1, Number(state.displayMultiplier) || target);
+  let shown = target;
+
+  if (state.status === "running") {
+    const diff = target - current;
+    if (Math.abs(diff) < 0.0005) {
+      shown = target;
+    } else if (diff > 0) {
+      const step = Math.max(0.0008, Math.abs(diff) * 0.28);
+      shown = current + Math.min(diff, step);
+    } else {
+      // Ignore tiny backward sync corrections during flight to keep visual motion smooth.
+      shown = current;
+    }
+  }
+
+  state.displayMultiplier = shown;
+  ui.multiplier.textContent = fmtLiveMult(shown);
   if (state.status === "crashed") {
     ui.multiplier.style.color = "#ff5f6d";
     ui.multiplier.style.textShadow = "0 10px 28px rgba(255, 95, 109, 0.45)";
@@ -4278,15 +7111,24 @@ function updateUi(dt = 1 / 60) {
     ui.multiplier.style.color = "#f4f8ff";
     ui.multiplier.style.textShadow = "0 10px 28px rgba(0, 0, 0, 0.4)";
   }
+}
+
+function updateUi(dt = 1 / 60) {
+  updateRiskPauseBanner();
+  ui.round.textContent = `Round #${state.round}`;
+  renderLiveMultiplier();
+  updateStrategyStrip();
 
   ui.balance.textContent = fmtMoney(state.balance);
   if (ui.walletRealBalance) ui.walletRealBalance.textContent = fmtMoney(state.realBalance);
   if (ui.walletBonusBalance) ui.walletBonusBalance.textContent = fmtMoney(state.bonusBalance);
+  if (ui.walletLockedBalance) ui.walletLockedBalance.textContent = fmtMoney(state.lockedBalance);
   if (ui.accountBalance) ui.accountBalance.textContent = fmtMoney(state.balance);
   if (ui.accountBonusBalance) ui.accountBonusBalance.textContent = fmtMoney(state.bonusBalance);
   if (ui.accountUser) {
     ui.accountUser.textContent = isAuthenticated() ? (state.currentUser || "-") : "Guest";
   }
+  syncBetSourceControlsFromState();
   animateBalanceChange(state.lastBalanceRendered, state.balance);
   state.lastBalanceRendered = state.balance;
   ui.houseEdge.value = state.houseEdgePercent.toFixed(1);
@@ -4331,7 +7173,12 @@ function updateUi(dt = 1 / 60) {
     const shownRatio = state.status === "waiting" ? 0 : Number(state.sharedPulse.cashRatio) || 0;
     ui.cashoutRatio.textContent = `${clamp(shownRatio, 0, 100).toFixed(2)}%`;
   }
-  renderSharedPulseFeed();
+  const now = performance.now();
+  const pulseInterval = safeModeProfile ? 360 : 160;
+  if (now - lastPulseRenderAt >= pulseInterval) {
+    renderSharedPulseFeed();
+    lastPulseRenderAt = now;
+  }
 
   state.bets.forEach((_, slot) => updateActionButton(slot));
 }
@@ -4346,10 +7193,11 @@ function syncBetControlsFromState() {
     slotUi.autoAt.value = Number.isFinite(bet.autoAt) ? Number(bet.autoAt).toFixed(2) : "2.00";
     slotUi.autoAt.disabled = !CASHOUT_ENABLED || !slotUi.autoEnabled.checked;
   });
+  syncBetSourceControlsFromState();
 }
 
 function resizeCanvas() {
-  const ratioCap = lowPowerProfile ? 1 : (isMobileViewport() ? 1.15 : 1.75);
+  const ratioCap = lowPowerProfile ? 1 : (isNativeAppRuntime ? 1 : (isMobileViewport() ? 1 : 1.35));
   const ratio = Math.min(window.devicePixelRatio || 1, ratioCap);
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -4357,8 +7205,82 @@ function resizeCanvas() {
   canvas.height = Math.round(h * ratio);
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.imageSmoothingEnabled = true;
+  resetFlightBackdropCache();
   gfx.ambience = [];
   initAmbienceSprites();
+}
+
+function resetFlightBackdropCache() {
+  gfx.backdropCache = null;
+  gfx.backdropCacheKey = "";
+}
+
+function createDrawBuffer(width, height) {
+  if (typeof OffscreenCanvas !== "undefined") {
+    return new OffscreenCanvas(width, height);
+  }
+  const el = document.createElement("canvas");
+  el.width = width;
+  el.height = height;
+  return el;
+}
+
+function buildFlightBackdropCache(w, h) {
+  const safeW = Math.max(1, Math.floor(w));
+  const safeH = Math.max(1, Math.floor(h));
+  const key = `${safeW}x${safeH}:${lowPowerProfile ? 1 : 0}`;
+  if (gfx.backdropCache && gfx.backdropCacheKey === key) return;
+
+  const buffer = createDrawBuffer(safeW, safeH);
+  const bctx = buffer.getContext("2d");
+  if (!bctx) return;
+
+  bctx.clearRect(0, 0, safeW, safeH);
+  const sky = bctx.createLinearGradient(0, 0, 0, safeH);
+  sky.addColorStop(0, "rgb(3,12,22)");
+  sky.addColorStop(0.42, "rgb(2,9,18)");
+  sky.addColorStop(1, "rgb(2,4,9)");
+  bctx.fillStyle = sky;
+  bctx.fillRect(0, 0, safeW, safeH);
+
+  const rays = lowPowerProfile ? 8 : 18;
+  const span = Math.PI * 0.84;
+  const startA = -Math.PI * 0.98;
+  const rayLen = Math.max(safeW, safeH) * 1.8;
+  for (let i = 0; i < rays; i += 1) {
+    const a0 = startA + (i / rays) * span;
+    const a1 = startA + ((i + 1) / rays) * span;
+    const x0 = Math.cos(a0) * rayLen;
+    const y0 = safeH + Math.sin(a0) * rayLen;
+    const x1 = Math.cos(a1) * rayLen;
+    const y1 = safeH + Math.sin(a1) * rayLen;
+    bctx.beginPath();
+    bctx.moveTo(0, safeH);
+    bctx.lineTo(x0, y0);
+    bctx.lineTo(x1, y1);
+    bctx.closePath();
+    bctx.fillStyle = `rgba(103, 164, 219, ${i % 2 === 0 ? 0.09 : 0.02})`;
+    bctx.fill();
+  }
+
+  if (!lowPowerProfile) {
+    const glow = bctx.createRadialGradient(safeW * 0.43, safeH * 0.48, 40, safeW * 0.43, safeH * 0.5, safeW * 0.72);
+    glow.addColorStop(0, "rgba(85,194,255,0.32)");
+    glow.addColorStop(0.6, "rgba(22,92,138,0.14)");
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    bctx.fillStyle = glow;
+    bctx.fillRect(0, 0, safeW, safeH);
+  }
+
+  gfx.backdropCache = buffer;
+  gfx.backdropCacheKey = key;
+}
+
+function drawFlightBackdrop(w, h) {
+  buildFlightBackdropCache(w, h);
+  if (gfx.backdropCache) {
+    ctx.drawImage(gfx.backdropCache, 0, 0, w, h);
+  }
 }
 
 function drawRunway(w, h, pad) {
@@ -4417,35 +7339,113 @@ function fadePlaneTrail(dt) {
   state.planeTrail = state.planeTrail.filter((p) => p.life > 0);
 }
 
-function drawPlaneMotionBlur() {
-  if (!state.planeTrail.length) return;
-  if (gfx.loaded && gfx.planeRed) {
-    const sprite = gfx.planeRed;
-    const drawW = sprite.width * PLANE_SPRITE_SCALE;
-    const drawH = sprite.height * PLANE_SPRITE_SCALE;
-    for (let i = 0; i < state.planeTrail.length; i += 1) {
-      const p = state.planeTrail[i];
-      const baseAlpha = (i + 1) / state.planeTrail.length;
-      const alpha = baseAlpha * p.life * 0.2;
-      if (alpha <= 0.01) continue;
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.angle + Math.PI / 2);
-      ctx.drawImage(sprite, -drawW / 2, -drawH / 2, drawW, drawH);
-      ctx.restore();
+function drawFlightMarkerHull(damaged = false, ghost = false, speedFactor = 0) {
+  const now = performance.now();
+  const pulse = 0.72 + Math.sin(now * 0.011) * 0.22;
+  const glow = ghost ? 6 : (damaged ? 14 : 24 + speedFactor * 5);
+  const stroke = damaged ? "rgba(255, 138, 128, 0.95)" : "rgba(174, 246, 255, 0.96)";
+  const glowColor = damaged ? "rgba(255, 94, 109, 0.68)" : `rgba(70, 216, 255, ${0.5 + pulse * 0.2})`;
+
+  let hullFill = null;
+  if (!ghost) {
+    hullFill = ctx.createLinearGradient(-31, -12, 32, 10);
+    if (damaged) {
+      hullFill.addColorStop(0, "rgba(255, 171, 103, 0.98)");
+      hullFill.addColorStop(0.5, "rgba(255, 93, 116, 0.98)");
+      hullFill.addColorStop(1, "rgba(129, 22, 48, 0.98)");
+    } else {
+      hullFill.addColorStop(0, "rgba(67, 244, 215, 0.98)");
+      hullFill.addColorStop(0.48, "rgba(83, 203, 255, 0.98)");
+      hullFill.addColorStop(1, "rgba(45, 116, 245, 0.98)");
     }
-    return;
   }
 
+  ctx.shadowBlur = glow;
+  ctx.shadowColor = glowColor;
+  ctx.lineWidth = ghost ? 1.2 : 1.5;
+  ctx.strokeStyle = stroke;
+  ctx.fillStyle = hullFill || (damaged ? "rgba(255, 128, 126, 0.88)" : "rgba(116, 225, 255, 0.9)");
+
+  // Curved hull for a cleaner, more premium silhouette.
+  ctx.beginPath();
+  ctx.moveTo(30, 0);
+  ctx.quadraticCurveTo(20.5, -9.5, 5.5, -10.6);
+  ctx.lineTo(-11.8, -7.9);
+  ctx.quadraticCurveTo(-24.6, -4.2, -27, 0);
+  ctx.quadraticCurveTo(-24.6, 4.2, -11.8, 7.9);
+  ctx.lineTo(5.5, 10.6);
+  ctx.quadraticCurveTo(20.5, 9.5, 30, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(-11.4, -7.5);
+  ctx.lineTo(-17.6, -11.9);
+  ctx.lineTo(-21.2, -9.5);
+  ctx.lineTo(-15.3, -4.9);
+  ctx.closePath();
+  ctx.fillStyle = damaged ? "rgba(255, 203, 172, 0.82)" : "rgba(150, 251, 232, 0.9)";
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(-11.4, 7.5);
+  ctx.lineTo(-17.6, 11.9);
+  ctx.lineTo(-21.2, 9.5);
+  ctx.lineTo(-15.3, 4.9);
+  ctx.closePath();
+  ctx.fill();
+
+  if (!ghost) {
+    const lens = ctx.createRadialGradient(12.4, 0, 0.8, 11.4, 0, 6.3);
+    lens.addColorStop(0, damaged ? "rgba(255, 236, 224, 0.95)" : "rgba(239, 253, 255, 0.97)");
+    lens.addColorStop(0.6, damaged ? "rgba(255, 184, 162, 0.86)" : "rgba(173, 238, 255, 0.9)");
+    lens.addColorStop(1, "rgba(118, 201, 255, 0.1)");
+    ctx.fillStyle = lens;
+    ctx.beginPath();
+    ctx.ellipse(12.4, 0, 5.1, 3.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const stripe = ctx.createLinearGradient(-3, -2.1, 19, 1.5);
+    stripe.addColorStop(0, damaged ? "rgba(255, 176, 120, 0.65)" : "rgba(129, 255, 231, 0.75)");
+    stripe.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = stripe;
+    ctx.beginPath();
+    ctx.moveTo(-3.2, -2.3);
+    ctx.lineTo(18.2, -0.2);
+    ctx.lineTo(18.2, 1.6);
+    ctx.lineTo(-3.2, -0.6);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawPlaneMotionBlur() {
+  if (!state.planeTrail.length) return;
   for (let i = 0; i < state.planeTrail.length; i += 1) {
     const p = state.planeTrail[i];
-    const alpha = ((i + 1) / state.planeTrail.length) * p.life * 0.25;
+    const alpha = ((i + 1) / state.planeTrail.length) * p.life * 0.24;
     if (alpha <= 0.01) continue;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle);
+    const tailLen = 15 + i * 2.6;
+    const tail = ctx.createLinearGradient(-4, 0, -tailLen, 0);
+    tail.addColorStop(0, "rgba(115, 240, 255, 0.55)");
+    tail.addColorStop(0.4, "rgba(99, 199, 255, 0.28)");
+    tail.addColorStop(1, "rgba(99, 199, 255, 0)");
+    ctx.fillStyle = tail;
     ctx.beginPath();
-    ctx.fillStyle = `rgba(126,205,255,${alpha})`;
-    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+    ctx.moveTo(-3.8, -1.5);
+    ctx.lineTo(-tailLen, -0.35);
+    ctx.lineTo(-tailLen, 0.35);
+    ctx.lineTo(-3.8, 1.5);
+    ctx.closePath();
     ctx.fill();
+    ctx.scale(FLIGHT_MARKER_SCALE * 0.92, FLIGHT_MARKER_SCALE * 0.92);
+    drawFlightMarkerHull(false, true);
+    ctx.restore();
   }
 }
 
@@ -4490,60 +7490,94 @@ function drawCrashParticles(dt) {
 }
 
 function drawPlane(x, y, angle, damaged = false) {
-  if (gfx.loaded && gfx.planeBlue && gfx.planeRed) {
-    const sprite = gfx.planeRed;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(angle + Math.PI / 2);
+  ctx.save();
+  ctx.translate(x, y);
+  if (damaged) {
+    const shake = Math.sin((performance.now() - state.crashStartedAt) * 0.055) * 1.1;
+    ctx.translate(0, shake);
+  }
+  ctx.rotate(angle);
+  ctx.scale(FLIGHT_MARKER_SCALE, FLIGHT_MARKER_SCALE);
 
-    const drawW = sprite.width * PLANE_SPRITE_SCALE;
-    const drawH = sprite.height * PLANE_SPRITE_SCALE;
+  if (!damaged) {
+    const speed = Math.hypot(state.planeVelX || 0, state.planeVelY || 0);
+    const speedFactor = clamp(speed / 560, 0, 1);
+    const len = clamp(36 + speed * 0.04, 36, 74);
+    const wave = Math.sin(performance.now() * 0.012) * 0.35;
 
-    if (!damaged && gfx.speedTrail) {
-      const trailW = gfx.speedTrail.width * 1.75;
-      const trailH = gfx.speedTrail.height * 0.92;
-      ctx.globalAlpha = 0.42;
-      ctx.drawImage(gfx.speedTrail, -trailW / 2, drawH * 0.05, trailW, trailH);
-      ctx.globalAlpha = 1;
+    const trailOuter = ctx.createLinearGradient(-29, 0, -29 - len, 0);
+    trailOuter.addColorStop(0, "rgba(104, 232, 255, 0.38)");
+    trailOuter.addColorStop(0.5, "rgba(92, 187, 255, 0.16)");
+    trailOuter.addColorStop(1, "rgba(92, 187, 255, 0)");
+    ctx.fillStyle = trailOuter;
+    ctx.beginPath();
+    ctx.moveTo(-26, -3.8);
+    ctx.lineTo(-27 - len, -0.95 + wave);
+    ctx.lineTo(-27 - len, 0.95 - wave);
+    ctx.lineTo(-26, 3.8);
+    ctx.closePath();
+    ctx.fill();
+
+    const trailInner = ctx.createLinearGradient(-24, 0, -24 - len * 0.66, 0);
+    trailInner.addColorStop(0, "rgba(173, 255, 246, 0.56)");
+    trailInner.addColorStop(1, "rgba(173, 255, 246, 0)");
+    ctx.fillStyle = trailInner;
+    ctx.beginPath();
+    ctx.moveTo(-23.5, -1.5);
+    ctx.lineTo(-24 - len * 0.66, -0.45);
+    ctx.lineTo(-24 - len * 0.66, 0.45);
+    ctx.lineTo(-23.5, 1.5);
+    ctx.closePath();
+    ctx.fill();
+
+    if (!lowPowerProfile) {
+      const ringRadius = 3.6 + Math.sin(performance.now() * 0.02) * 0.6;
+      ctx.strokeStyle = `rgba(128, 252, 235, ${0.34 + speedFactor * 0.2})`;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(-27.2, 0, ringRadius, 0, Math.PI * 2);
+      ctx.stroke();
     }
+    drawFlightMarkerHull(false, false, speedFactor);
+  } else {
+    drawFlightMarkerHull(true, false, 0);
+  }
 
-    ctx.shadowBlur = damaged ? 20 : 16;
-    ctx.shadowColor = damaged ? "rgba(255,95,109,0.58)" : "rgba(59,212,255,0.55)";
-    ctx.drawImage(sprite, -drawW / 2, -drawH / 2, drawW, drawH);
-
-    if (damaged && gfx.fireFrames.length) {
+  if (damaged) {
+    if (gfx.fireFrames.length) {
       const frameIndex = Math.min(
         gfx.fireFrames.length - 1,
         Math.floor(((performance.now() - state.crashStartedAt) / 70) % gfx.fireFrames.length)
       );
       const flame = gfx.fireFrames[frameIndex];
-      const flameW = flame.width * 1.6;
-      const flameH = flame.height * 1.6;
+      const flameW = flame.width * 1.15;
+      const flameH = flame.height * 1.15;
       ctx.globalAlpha = 0.92;
-      ctx.drawImage(flame, -flameW / 2, drawH * 0.18, flameW, flameH);
+      ctx.drawImage(flame, -flameW * 0.82, -flameH * 0.48, flameW, flameH);
       ctx.globalAlpha = 1;
+    } else {
+      const glow = ctx.createRadialGradient(-27, 0, 0, -27, 0, 11);
+      glow.addColorStop(0, "rgba(255, 229, 148, 0.95)");
+      glow.addColorStop(0.5, "rgba(255, 122, 76, 0.62)");
+      glow.addColorStop(1, "rgba(255, 87, 87, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(-27, 0, 11, 0, Math.PI * 2);
+      ctx.fill();
     }
-    ctx.restore();
-    return;
+  } else {
+    const pulse = 0.78 + 0.22 * Math.sin(performance.now() * 0.016);
+    ctx.fillStyle = `rgba(133, 255, 232, ${0.62 * pulse})`;
+    ctx.beginPath();
+    ctx.arc(26.2, 0, 2.2, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
-  ctx.fillStyle = damaged ? "#ff887c" : "#d9efff";
-  ctx.beginPath();
-  ctx.moveTo(24, 0);
-  ctx.lineTo(-6, -9);
-  ctx.lineTo(-18, -6);
-  ctx.lineTo(-14, 0);
-  ctx.lineTo(-18, 6);
-  ctx.lineTo(-6, 9);
-  ctx.closePath();
-  ctx.fill();
   ctx.restore();
 }
 
 function drawAmbientStars(w, h, dt) {
+  if (!ENABLE_PANEL_STARS) return;
   if (lowPowerProfile) return;
   if (!gfx.loaded || !gfx.stars.length) return;
   initAmbienceSprites();
@@ -4566,265 +7600,18 @@ function drawAmbientStars(w, h, dt) {
   ctx.restore();
 }
 
-function buildSmoothCurvePath(points) {
-  const path = new Path2D();
-  if (!Array.isArray(points) || !points.length) return path;
-  path.moveTo(points[0].x, points[0].y);
-  if (points.length === 1) return path;
-  const tension = 0.9;
-  const k = tension / 6;
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const p0 = points[Math.max(0, i - 1)];
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const p3 = points[Math.min(points.length - 1, i + 2)];
-    const cp1x = p1.x + (p2.x - p0.x) * k;
-    const cp1y = p1.y + (p2.y - p0.y) * k;
-    const cp2x = p2.x - (p3.x - p1.x) * k;
-    const cp2y = p2.y - (p3.y - p1.y) * k;
-    path.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
-  }
-  return path;
-}
-
-function resolveVisualYAxisCap(multiplier) {
-  const m = Math.max(1, Number(multiplier) || 1);
-  const target = Math.max(VISUAL_CURVE_Y_MAX_MULT, m * 1.65);
-  const cap = VISUAL_CURVE_Y_SCALE.find((v) => v >= target) || VISUAL_CURVE_Y_SCALE[VISUAL_CURVE_Y_SCALE.length - 1];
-  return Math.max(VISUAL_CURVE_Y_MAX_MULT, cap);
-}
-
-function resolveVisualYTicks(yCap) {
-  const cap = Math.max(2, Number(yCap) || VISUAL_CURVE_Y_MAX_MULT);
-  const ticks = VISUAL_CURVE_Y_SCALE.filter((v) => v <= cap);
-  if (!ticks.length || ticks[ticks.length - 1] !== cap) ticks.push(cap);
-  const keep = [];
-  const maxLabels = 7;
-  for (let i = 0; i < ticks.length; i += 1) {
-    if (i === 0 || i === ticks.length - 1) {
-      keep.push(ticks[i]);
-      continue;
-    }
-    const ratio = i / (ticks.length - 1);
-    if (Math.round(ratio * (maxLabels - 1)) === keep.length - 1) continue;
-    if (keep.length < maxLabels - 1) keep.push(ticks[i]);
-  }
-  const uniq = Array.from(new Set(keep)).sort((a, b) => a - b);
-  if (!uniq.includes(cap)) uniq.push(cap);
-  return uniq.sort((a, b) => a - b);
-}
-
-function drawStrategyGraphPanel(w, h) {
-  const padL = 44;
-  const padR = 16;
-  const padT = 16;
-  const padB = 32;
-  const plotW = Math.max(1, w - padL - padR);
-  const plotH = Math.max(1, h - padT - padB);
-  const plotX0 = padL;
-  const plotX1 = w - padR;
-  const plotY0 = padT;
-  const plotY1 = h - padB;
-
-  ctx.clearRect(0, 0, w, h);
-
-  const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, "rgba(8, 28, 47, 1)");
-  bg.addColorStop(1, "rgba(5, 18, 33, 1)");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
-
-  const spot = ctx.createRadialGradient(w * 0.78, h * 0.22, 10, w * 0.78, h * 0.22, Math.max(w, h) * 0.9);
-  spot.addColorStop(0, "rgba(62, 210, 230, 0.16)");
-  spot.addColorStop(1, "rgba(62, 210, 230, 0)");
-  ctx.fillStyle = spot;
-  ctx.fillRect(0, 0, w, h);
-
-  const elapsed = Math.max(0, Number(state.elapsed) || 0);
-  const windowSec = Math.max(8, Number(VISUAL_CURVE_WINDOW_SEC) || 18);
-  const targetYCap = resolveVisualYAxisCap(state.multiplier);
-  const yCapEase = state.status === "running" ? 0.14 : 0.22;
-  visualGraphYCap += (targetYCap - visualGraphYCap) * yCapEase;
-  if (state.status !== "running") {
-    visualGraphYCap = Math.max(VISUAL_CURVE_Y_MAX_MULT, visualGraphYCap * 0.992);
-  }
-  const yCap = Math.max(VISUAL_CURVE_Y_MAX_MULT, round2(visualGraphYCap));
-  const xTickCount = Math.max(4, Number(VISUAL_CURVE_X_TICKS) || 6);
-  const startSec = Math.max(0, elapsed - windowSec);
-  const mapY = (mult) => {
-    const yNorm = clamp(Math.log(Math.max(1, mult)) / Math.log(yCap), 0, 1);
-    return plotY1 - yNorm * plotH * 0.86;
-  };
-  const curveEndSec = state.status === "waiting" ? startSec : Math.max(startSec, elapsed);
-  const visibleRatioRaw = clamp((curveEndSec - startSec) / windowSec, 0, 1);
-  const visibleRatio = state.status === "running" ? Math.max(0.03, visibleRatioRaw) : visibleRatioRaw;
-  const sampleCountBase = lowPowerProfile ? 72 : 132;
-  const sampleCount = Math.max(2, Math.round(sampleCountBase * Math.max(0.08, visibleRatio)));
-  const startY = mapY(1);
-  const targetMult = state.status === "waiting" ? 1 : Math.max(1, Number(state.multiplier) || 1);
-  const targetY = mapY(targetMult);
-  const points = [];
-  for (let i = 0; i <= sampleCount; i += 1) {
-    const ratio = i / sampleCount;
-    const xNorm = clamp(ratio * visibleRatio, 0, 1);
-    const eased = Math.pow(ratio, 2.18) * (0.9 + 0.1 * Math.pow(ratio, 0.45));
-    const y = startY + (targetY - startY) * eased;
-    points.push({
-      x: plotX0 + xNorm * plotW,
-      y,
-    });
-  }
-  if (points.length === 2 && Math.abs(points[0].x - points[1].x) < 0.6) {
-    points[1].x = Math.min(plotX1, points[0].x + 1.5);
-  }
-
-  ctx.strokeStyle = "rgba(102, 161, 205, 0.12)";
-  ctx.lineWidth = 1;
-  for (let i = 0; i <= xTickCount * 2; i += 1) {
-    const x = plotX0 + (plotW / (xTickCount * 2)) * i;
-    ctx.beginPath();
-    ctx.moveTo(x, plotY0);
-    ctx.lineTo(x, plotY1);
-    ctx.stroke();
-  }
-
-  const yTicks = resolveVisualYTicks(yCap);
-
-  yTicks.forEach((tick) => {
-    const y = mapY(tick);
-    const major = Math.abs(tick - Math.round(tick)) < 0.001 || tick === 1 || tick === yCap;
-    ctx.strokeStyle = major ? "rgba(113, 178, 226, 0.24)" : "rgba(102, 161, 205, 0.16)";
-    ctx.lineWidth = major ? 1.2 : 1;
-    ctx.beginPath();
-    ctx.moveTo(plotX0, y);
-    ctx.lineTo(plotX1, y);
-    ctx.stroke();
-
-    ctx.fillStyle = "rgba(167, 205, 233, 0.82)";
-    ctx.font = "10px 'Space Grotesk', sans-serif";
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    ctx.fillText(`${tick.toFixed(tick % 1 === 0 ? 0 : 1)}x`, plotX0 - 8, y);
-  });
-
-  ctx.strokeStyle = "rgba(158, 207, 239, 0.52)";
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.moveTo(plotX0, plotY1);
-  ctx.lineTo(plotX1, plotY1);
-  ctx.moveTo(plotX0, plotY1);
-  ctx.lineTo(plotX0, plotY0);
-  ctx.stroke();
-
-  for (let i = 0; i <= xTickCount; i += 1) {
-    const x = plotX0 + (plotW / xTickCount) * i;
-    const secAgo = Math.round((windowSec / xTickCount) * (xTickCount - i));
-    ctx.fillStyle = "rgba(157, 196, 226, 0.84)";
-    ctx.font = "10px 'Space Grotesk', sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    const label = i === xTickCount ? "Now" : `-${secAgo}s`;
-    ctx.fillText(label, x, plotY1 + 7);
-  }
-
-  const smoothCurve = buildSmoothCurvePath(points);
-  const last = points[points.length - 1];
-  const fillCeilingY = plotY0 + plotH * 0.38;
-  const areaPoints = points.map((p) => ({ x: p.x, y: Math.max(p.y, fillCeilingY) }));
-  const smoothAreaCurve = buildSmoothCurvePath(areaPoints);
-  const areaLast = areaPoints[areaPoints.length - 1] || { x: plotX0, y: plotY1 };
-  const area = new Path2D(smoothAreaCurve);
-  area.lineTo(areaLast.x, plotY1);
-  area.lineTo(plotX0, plotY1);
-  area.closePath();
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(plotX0, plotY0, plotW, plotH);
-  ctx.clip();
-
-  const areaGrad = ctx.createLinearGradient(0, plotY0, 0, plotY1);
-  areaGrad.addColorStop(0, "rgba(46, 224, 228, 0.18)");
-  areaGrad.addColorStop(1, "rgba(20, 94, 137, 0.02)");
-  ctx.fillStyle = areaGrad;
-  ctx.fill(area);
-
-  ctx.strokeStyle = "rgba(47, 173, 221, 0.46)";
-  ctx.lineWidth = 6;
-  ctx.shadowColor = "rgba(42, 201, 241, 0.22)";
-  ctx.shadowBlur = 14;
-  ctx.stroke(smoothCurve);
-  ctx.strokeStyle = "rgba(86, 243, 255, 0.96)";
-  ctx.lineWidth = 2.6;
-  ctx.shadowBlur = 0;
-  ctx.stroke(smoothCurve);
-  ctx.shadowBlur = 0;
-
-  const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.0058);
-  ctx.strokeStyle = `rgba(112, 241, 255, ${0.35 + pulse * 0.45})`;
-  ctx.lineWidth = 1.4;
-  ctx.beginPath();
-  ctx.arc(last.x, last.y, 7 + pulse * 3, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = "rgba(158, 248, 255, 0.98)";
-  ctx.beginPath();
-  ctx.arc(last.x, last.y, 3.8, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
 function drawFlight(dt = 1 / 60) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
-  drawStrategyGraphPanel(w, h);
-  return;
   const pad = 20;
   const launchX = 14;
   const maxXPos = w * 0.9;
   const baselineY = h - 2;
-  const originX = 0;
-  const originY = h;
 
   ctx.clearRect(0, 0, w, h);
-
-  const sky = ctx.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, "rgb(3,12,22)");
-  sky.addColorStop(0.42, "rgb(2,9,18)");
-  sky.addColorStop(1, "rgb(2,4,9)");
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, w, h);
+  drawFlightBackdrop(w, h);
   if (!lowPowerProfile) {
     drawAmbientStars(w, h, Math.max(0.001, dt) * 0.45);
-  }
-
-  const rays = lowPowerProfile ? 8 : 18;
-  const span = Math.PI * 0.84;
-  const startA = -Math.PI * 0.98;
-  const rayLen = Math.max(w, h) * 1.8;
-  for (let i = 0; i < rays; i += 1) {
-    const a0 = startA + (i / rays) * span;
-    const a1 = startA + ((i + 1) / rays) * span;
-    const x0 = originX + Math.cos(a0) * rayLen;
-    const y0 = originY + Math.sin(a0) * rayLen;
-    const x1 = originX + Math.cos(a1) * rayLen;
-    const y1 = originY + Math.sin(a1) * rayLen;
-    ctx.beginPath();
-    ctx.moveTo(originX, originY);
-    ctx.lineTo(x0, y0);
-    ctx.lineTo(x1, y1);
-    ctx.closePath();
-    const alpha = i % 2 === 0 ? 0.09 : 0.02;
-    ctx.fillStyle = `rgba(103, 164, 219, ${alpha})`;
-    ctx.fill();
-  }
-
-  if (!lowPowerProfile) {
-    const glow = ctx.createRadialGradient(w * 0.43, h * 0.48, 40, w * 0.43, h * 0.5, w * 0.72);
-    glow.addColorStop(0, "rgba(85,194,255,0.32)");
-    glow.addColorStop(0.6, "rgba(22,92,138,0.14)");
-    glow.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, w, h);
   }
 
   if (state.points.length < 2) {
@@ -4967,6 +7754,7 @@ function drawFlight(dt = 1 / 60) {
 }
 
 async function fetchRound() {
+  if (state.maintenanceActive) return;
   const data = await apiJson("/api/round/start", {
     method: "POST",
     body: {
@@ -4975,12 +7763,13 @@ async function fetchRound() {
       houseEdgePercent: state.houseEdgePercent,
     },
   });
-  state.crashAt = data.crashPoint;
   lockDisplayedCapForRound(data.roundId, data.crashCap);
-  const capNonce = Number(data.nonce);
-  if (Number.isInteger(capNonce) && capNonce > 0) state.capNonce = capNonce;
-  state.serverHash = data.serverSeedHash;
-  state.clientSeed = data.clientSeed;
+  const roundCap = Number(data.crashCap);
+  state.crashAt = Number.isFinite(roundCap) && roundCap > 1.01
+    ? round2(Math.max(1.01, roundCap - 0.01))
+    : Math.max(1.01, Number(state.crashAt) || 1.01);
+  state.serverHash = "server-managed";
+  state.clientSeed = data.clientSeed || "server-managed";
   state.houseEdgePercent = data.houseEdgePercent;
   state.previousRound = data.previousRound || null;
   state.bettingPaused = !!data.bettingPaused;
@@ -4989,7 +7778,12 @@ async function fetchRound() {
   if (Number.isFinite(Number(data.betFinalizeMs)) && Number(data.betFinalizeMs) >= 0) {
     state.betFinalizeMs = Number(data.betFinalizeMs);
   }
+  const serverMult = Number(data.multiplier);
+  if (Number.isFinite(serverMult) && serverMult >= 1) {
+    state.serverMultiplier = serverMult;
+  }
   state.syncedRunElapsedSec = 0;
+  lastRoundSyncAt = Date.now();
   if (Number.isInteger(data.roundId) && data.roundId > 0) state.round = data.roundId;
   if (state.serverRoundStatus === "waiting" && Number.isFinite(data.waitStartsAt) && Number.isFinite(data.serverTime)) {
     const waitDelta = data.waitStartsAt - data.serverTime;
@@ -4998,6 +7792,12 @@ async function fetchRound() {
     const elapsedSec = Math.max(0, (data.serverTime - data.runStartsAt) / 1000);
     const maxRunSec = Math.max(0, Math.log(Math.max(state.crashAt, 1.01)) / GROWTH_RATE - 0.05);
     state.syncedRunElapsedSec = Math.min(elapsedSec, maxRunSec);
+  } else if (state.serverRoundStatus === "crashed") {
+    const revealedCrash = Number(data.crashPoint);
+    if (Number.isFinite(revealedCrash) && revealedCrash >= 1) {
+      state.crashAt = round2(Math.max(1, revealedCrash));
+      state.multiplier = state.crashAt;
+    }
   }
   if (state.previousRound) {
     state.prevReveal = `${state.previousRound.serverSeed.slice(0, 16)}... (r${state.previousRound.roundId})`;
@@ -5026,7 +7826,13 @@ async function verifyPreviousRound() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    if (!response.ok) throw new Error("verify failed");
+    if (!response.ok) {
+      if (response.status === 410) {
+        ui.verifyResult.innerHTML = '<span class="bad">Public verification is disabled for security.</span>';
+        return;
+      }
+      throw new Error("verify failed");
+    }
 
     const result = await response.json();
     if (result.hashMatches && result.crashWithinCap) {
@@ -5042,6 +7848,7 @@ async function verifyPreviousRound() {
 async function placeBet(slot, opts = {}) {
   const silent = opts.silent === true;
   const source = opts.source || "manual";
+  if (isMaintenanceBlockedAction()) return false;
   if (isAccountRestricted()) {
     if (!silent) requireAccountActive("Bet placement");
     return false;
@@ -5064,6 +7871,7 @@ async function placeBet(slot, opts = {}) {
   const form = opts.betData || readBetForm(slot);
   const amount = sanitizeBetAmount(Number(form.amount));
   const rawAmount = Number(form.rawAmount ?? form.amount);
+  const fundSource = normalizeFundSource(form.fundSource ?? bet.fundSource);
   const autoBet = Boolean(form.autoBet);
   const autoEnabled = CASHOUT_ENABLED && Boolean(form.autoEnabled);
   const autoAt = Number(form.autoAt);
@@ -5076,7 +7884,7 @@ async function placeBet(slot, opts = {}) {
     return queueBetForNextRound(slot, {
       ...opts,
       source,
-      betData: { amount, rawAmount, autoBet, autoEnabled, autoAt },
+      betData: { amount, rawAmount, fundSource, autoBet, autoEnabled, autoAt },
     });
   }
 
@@ -5090,8 +7898,8 @@ async function placeBet(slot, opts = {}) {
     return false;
   }
 
-  if (!Number.isFinite(amount) || amount <= 0) {
-    if (!silent) ui.message.innerHTML = '<span class="bad">Invalid amount.</span>';
+  if (!Number.isFinite(amount) || amount < MIN_STAKE_KES) {
+    if (!silent) ui.message.innerHTML = `<span class="bad">Minimum stake is ${fmtMoney(MIN_STAKE_KES)}.</span>`;
     return false;
   }
   if (rawAmount > MAX_BET_PER_SLOT) {
@@ -5099,13 +7907,19 @@ async function placeBet(slot, opts = {}) {
     return false;
   }
 
-  if (amount > state.balance) {
-    if (!silent) {
-      const shortfall = amount - state.balance;
-      ui.message.innerHTML = '<span class="bad">Insufficient balance. Please add money to continue.</span>';
-      promptDepositForShortfall(shortfall);
+  const availableForSource = availableBetBalanceForSource(fundSource);
+  if (amount > availableForSource) {
+    if (state.gameMode !== "real") {
+      if (!silent) {
+        const shortfall = amount - availableForSource;
+        ui.message.innerHTML = '<span class="bad">Insufficient balance. Please add money to continue.</span>';
+        promptDepositForShortfall(shortfall);
+      }
+      return false;
     }
-    return false;
+    if (!silent) {
+      ui.message.textContent = "Checking live wallet balance...";
+    }
   }
 
   if (autoEnabled && (!Number.isFinite(autoAt) || autoAt < 1.01)) {
@@ -5114,11 +7928,19 @@ async function placeBet(slot, opts = {}) {
   }
 
   if (state.gameMode === "real") {
+    if (!isAuthenticated()) {
+      if (!silent) {
+        ui.message.innerHTML = '<span class="bad">Login required. Please sign in to place real bets.</span>';
+      }
+      handleUserAuthRequired("Login required to place real bets.");
+      return false;
+    }
     try {
       const result = await apiJson("/api/game/bet", {
         method: "POST",
         body: {
           amount,
+          fundSource,
           autoCashout: autoEnabled ? autoAt : null,
         },
       });
@@ -5144,6 +7966,9 @@ async function placeBet(slot, opts = {}) {
         state.pauseReason = err.message || "Betting is paused for safety.";
         updateRiskPauseBanner();
       }
+      if (err?.status === 401) {
+        handleUserAuthRequired("Authentication required to continue placing bets.");
+      }
       if (!silent) ui.message.innerHTML = `<span class=\"bad\">${err.message || "Bet rejected by server."}</span>`;
       return false;
     }
@@ -5153,17 +7978,21 @@ async function placeBet(slot, opts = {}) {
   }
 
   bet.amount = amount;
+  bet.fundSource = fundSource;
   bet.autoBet = autoBet;
   bet.remaining = amount;
   bet.placed = true;
   bet.autoEnabled = autoEnabled;
   bet.autoAt = autoAt;
   bet.cashedOut = false;
+  bet.cashingOut = false;
+  bet.manualCashoutRequestedAt = 0;
   bet.payout = 0;
   const mode = source === "auto" ? "Auto placed" : "Placed";
+  const sourceNote = state.gameMode === "real" ? ` / from ${fundSource}` : "";
   updateBetStatus(
     slot,
-    `${mode} ${fmtMoney(amount)}${autoEnabled ? ` / cash@${fmtMult(autoAt)}` : ""}${autoBet ? " / auto-bet on" : ""}`,
+    `${mode} ${fmtMoney(amount)}${sourceNote}${autoEnabled ? ` / cash@${fmtMult(autoAt)}` : ""}${autoBet ? " / auto-bet on" : ""}`,
     "#31e49d"
   );
   animateBetCard(slot, "neutral");
@@ -5271,9 +8100,11 @@ async function acceptPendingBetsForCurrentRound() {
     const pending = bet.pendingNext;
     bet.pendingNext = null;
 
-    if (pending.amount > state.balance) {
+    const pendingFundSource = normalizeFundSource(pending.fundSource || state.bets[slot].fundSource);
+    const pendingAvailable = availableBetBalanceForSource(pendingFundSource);
+    if (state.gameMode !== "real" && pending.amount > pendingAvailable) {
       rejected += 1;
-      const shortfall = pending.amount - state.balance;
+      const shortfall = pending.amount - pendingAvailable;
       updateBetStatus(slot, "Pending rejected (insufficient balance)", "#ffb27a");
       promptDepositForShortfall(shortfall);
       continue;
@@ -5292,14 +8123,20 @@ async function acceptPendingBetsForCurrentRound() {
 }
 
 async function cashOut(slot, at, kind = "manual") {
+  if (isMaintenanceBlockedAction()) return;
   if (isAccountRestricted()) return;
   if (!CASHOUT_ENABLED) return;
   const bet = state.bets[slot];
-  if (!bet.placed || bet.cashedOut || state.status !== "running") return;
+  if (!bet.placed || bet.cashedOut || bet.cashingOut || state.status !== "running") return;
+  bet.cashingOut = true;
 
+  let resolvedAt = Number.isFinite(Number(at)) ? Number(at) : Number(bet.autoAt || 1);
   let payout = Number((bet.remaining * at).toFixed(2));
   if (state.gameMode === "real") {
-    if (!Number.isInteger(bet.serverBetId)) return;
+    if (!Number.isInteger(bet.serverBetId)) {
+      bet.cashingOut = false;
+      return;
+    }
     try {
       const result = await apiJson("/api/game/cashout", {
         method: "POST",
@@ -5307,6 +8144,8 @@ async function cashOut(slot, at, kind = "manual") {
           betId: bet.serverBetId,
         },
       });
+      const serverMultiplier = Number(result?.cashout?.cashoutMultiplier);
+      if (Number.isFinite(serverMultiplier) && serverMultiplier >= 1) resolvedAt = serverMultiplier;
       if (Number.isFinite(Number(result?.cashout?.payout))) payout = Number(result.cashout.payout);
       const walletBalance = Number(result?.cashout?.balance);
       if (Number.isFinite(walletBalance)) {
@@ -5318,10 +8157,31 @@ async function cashOut(slot, at, kind = "manual") {
       const bonusBalance = Number(result?.cashout?.bonusBalance);
       if (Number.isFinite(bonusBalance)) state.bonusBalance = bonusBalance;
     } catch (err) {
+      if (bet.cashedOut) {
+        bet.cashingOut = false;
+        return;
+      }
       const raw = String(err?.message || "").toLowerCase();
+      if (
+        raw.includes("already settled")
+        || raw.includes("round already crashed")
+        || raw.includes("round not running")
+      ) {
+        const reconciledStatus = await reconcileLiveBetState(slot, {
+          kindLabel: kind === "auto" ? "Auto" : "Manual",
+          showCashedFeedback: true,
+          showLostFeedback: kind !== "auto",
+        });
+        if (reconciledStatus) {
+          bet.cashingOut = false;
+          return;
+        }
+      }
       let userMessage = "Cashout not completed. Please try in the next round.";
       if (raw.includes("already settled")) {
-        userMessage = "This bet was already finalized. No extra cashout is needed.";
+        userMessage = kind === "auto"
+          ? "Auto cashout already completed."
+          : "This bet was already finalized.";
       } else if (raw.includes("round already crashed") || raw.includes("round not running")) {
         userMessage = "Too late to cash out. The round has already ended.";
       } else if (raw.includes("temporarily unavailable") || raw.includes("liquidity")) {
@@ -5331,6 +8191,7 @@ async function cashOut(slot, at, kind = "manual") {
       }
       updateBetStatus(slot, userMessage, "#ffb3b3");
       ui.message.innerHTML = `<span class="bad">${userMessage}</span>`;
+      bet.cashingOut = false;
       return;
     }
   } else {
@@ -5341,12 +8202,14 @@ async function cashOut(slot, at, kind = "manual") {
   bet.cashedOut = true;
   bet.payout = payout;
   bet.serverBetId = null;
+  bet.cashingOut = false;
+  bet.manualCashoutRequestedAt = 0;
 
-  updateBetStatus(slot, `${kind === "auto" ? "Auto" : "Manual"} @ ${fmtMult(at)} => ${fmtMoney(payout)}`, "#31e49d");
+  updateBetStatus(slot, `${kind === "auto" ? "Auto" : "Manual"} @ ${fmtMult(resolvedAt)} => ${fmtMoney(payout)}`, "#31e49d");
   animateBetCard(slot, "good");
-  ui.message.innerHTML = `<span class="good">Bet ${slot === 0 ? "A" : "B"} cashed out ${fmtMoney(payout)}.</span>`;
+  ui.message.innerHTML = `<span class="good">${kind === "auto" ? "Auto cashout" : "Cashout"} successful: Bet ${slot === 0 ? "A" : "B"} paid ${fmtMoney(payout)}.</span>`;
   playSfx("cashout");
-  showCashoutPopup(payout, at, slot);
+  showCashoutPopup(payout, resolvedAt, slot);
 
   saveState();
   updateUi();
@@ -5354,9 +8217,23 @@ async function cashOut(slot, at, kind = "manual") {
 
 
 async function startWaiting() {
+  if (state.maintenanceActive) {
+    setStatus("waiting", "Maintenance");
+    state.roundReady = false;
+    state.multiplier = 1;
+    state.displayMultiplier = 1;
+    state.elapsed = 0;
+    ui.waitTimer.textContent = "Maintenance in progress";
+    ui.centerWait.style.display = "block";
+    ui.centerWait.textContent = "Maintenance in progress";
+    ui.message.innerHTML = `<span class="bad">${state.maintenanceNotice || DEFAULT_MAINTENANCE_NOTICE}</span>`;
+    updateUi();
+    return;
+  }
   setStatus("waiting", "Waiting");
   state.roundReady = false;
   state.multiplier = 1;
+  state.displayMultiplier = 1;
   state.elapsed = 0;
   state.points = [{ x: 0, y: 1 }];
   state.roundStartAt = performance.now() + state.waitingMs;
@@ -5380,9 +8257,12 @@ async function startWaiting() {
   state.bets.forEach((bet, slot) => {
     bet.placed = false;
     bet.cashedOut = false;
+    bet.cashingOut = false;
+    bet.manualCashoutRequestedAt = 0;
     bet.remaining = 0;
     bet.payout = 0;
     bet.serverBetId = null;
+    bet.fundSource = normalizeFundSource(ui.slots[slot].sourceBonus?.checked ? "bonus" : "cash");
     bet.autoBet = ui.slots[slot].autoBet.checked;
     bet.autoEnabled = CASHOUT_ENABLED && ui.slots[slot].autoEnabled.checked;
     bet.autoAt = Number(ui.slots[slot].autoAt.value) || bet.autoAt;
@@ -5426,10 +8306,18 @@ async function startWaiting() {
 }
 
 function startRunning() {
+  if (state.maintenanceActive) {
+    setStatus("waiting", "Maintenance");
+    return;
+  }
   setStatus("running", "Running");
   state.finalizeUntilAt = 0;
   state.elapsed = Number.isFinite(state.syncedRunElapsedSec) ? Math.max(0, state.syncedRunElapsedSec) : 0;
-  state.multiplier = Math.exp(GROWTH_RATE * state.elapsed);
+  const capClamp = Number.isFinite(Number(state.capTarget)) && Number(state.capTarget) > 1
+    ? Number(state.capTarget)
+    : Number.POSITIVE_INFINITY;
+  state.multiplier = Math.min(Math.exp(GROWTH_RATE * state.elapsed), capClamp);
+  state.displayMultiplier = state.multiplier;
   state.points = [{ x: 0, y: 1 }, { x: state.elapsed, y: state.multiplier }];
   state.syncedRunElapsedSec = 0;
   const runTarget = Math.max(state.fake.roundPlayers, state.fake.roundPlayersTarget || state.fake.roundPlayers);
@@ -5442,7 +8330,6 @@ function startRunning() {
   state.planeTrail = [];
   ui.waitTimer.textContent = "In flight";
   playSfx("start");
-  pushFeed(`${Math.round(state.sharedPulse.inRound || 0)} players in this round. Pool ${fmtMoney(state.sharedPulse.pool || 0)}.`);
 
   let active = 0;
   state.bets.forEach((bet, slot) => {
@@ -5459,12 +8346,21 @@ function startRunning() {
 }
 
 function crashRound(opts = {}) {
+  const currentRoundId = Math.max(1, Number(state.round) || 1);
+  const alreadyCrashedThisRound = state.crashLockedRoundId === currentRoundId;
+  if (alreadyCrashedThisRound) return;
+  const alreadyAnimatedThisRound = lastCrashAnimationRoundId === currentRoundId;
   const scheduleNext = opts.scheduleNext !== false;
   setStatus("crashed", "Crashed");
-  state.crashStartedAt = performance.now();
+  state.crashLockedRoundId = currentRoundId;
+  if (!alreadyAnimatedThisRound) {
+    state.crashStartedAt = performance.now();
+    lastCrashAnimationRoundId = currentRoundId;
+  }
   state.multiplier = state.crashAt;
+  state.displayMultiplier = state.crashAt;
   ui.waitTimer.textContent = "Resetting...";
-  if (Number.isFinite(state.planeDrawX) && Number.isFinite(state.planeDrawY)) {
+  if (!alreadyAnimatedThisRound && Number.isFinite(state.planeDrawX) && Number.isFinite(state.planeDrawY)) {
     spawnCrashParticles(state.planeDrawX, state.planeDrawY);
   }
 
@@ -5481,14 +8377,13 @@ function crashRound(opts = {}) {
 
   if (lost) ui.message.innerHTML = `<span class="bad">Crash at ${fmtMult(state.crashAt)}. ${lost} open bet(s) lost.</span>`;
   else ui.message.textContent = `Crash at ${fmtMult(state.crashAt)}.`;
-  animateCrashImpact();
-  playSfx("crash");
+  if (!alreadyAnimatedThisRound) {
+    animateCrashImpact();
+    playSfx("crash");
+  }
 
-  addCrashHistory(state.crashAt);
+  if (!alreadyAnimatedThisRound) addCrashHistory(state.crashAt);
   flushFakeFeed(200);
-  pushFeed(
-    `Round ${state.round} crashed ${fmtMult(state.crashAt)} | payout ${fmtMoney(state.sharedPulse.payout || 0)} / pool ${fmtMoney(state.sharedPulse.pool || 0)}`
-  );
 
   saveState();
   updateUi();
@@ -5503,7 +8398,10 @@ function crashRound(opts = {}) {
 function tick(ts) {
   if (!state.lastTs) state.lastTs = ts;
   const frameDeltaMs = ts - state.lastTs;
-  const targetFrameMs = lowPowerProfile ? 1000 / 20 : (isMobileViewport() ? 1000 / 30 : 1000 / 60);
+  const targetFrameMs = safeModeProfile
+    ? (1000 / 16)
+    : (lowPowerProfile ? 1000 / 18 : (isNativeAppRuntime ? 1000 / 36 : (isMobileViewport() ? 1000 / 24 : 1000 / 50)));
+  const uiIntervalMs = safeModeProfile ? UI_UPDATE_INTERVAL_SAFE_MS : UI_UPDATE_INTERVAL_MS;
   if (frameDeltaMs < targetFrameMs * 0.84) {
     rafId = requestAnimationFrame(tick);
     return;
@@ -5545,35 +8443,60 @@ function tick(ts) {
       }
     }
   } else if (state.status === "running") {
-    ui.centerWait.style.display = "none";
-    state.elapsed += dt;
-    state.multiplier = Math.exp(GROWTH_RATE * state.elapsed);
-    state.points.push({ x: state.elapsed, y: state.multiplier });
+    const syncAgeMs = Date.now() - lastRoundSyncAt;
+    const syncHealthy = Number.isFinite(syncAgeMs) && syncAgeMs <= 2600;
 
-    if (CASHOUT_ENABLED) {
-      state.bets.forEach((bet, slot) => {
-        if (!bet.placed || bet.cashedOut || !bet.autoEnabled) return;
-        if (bet.autoAt <= state.multiplier && bet.autoAt <= state.crashAt) {
-          cashOut(slot, bet.autoAt, "auto").catch(() => {});
-        }
-      });
+    if (!syncHealthy) {
+      ui.centerWait.style.display = "block";
+      ui.centerWait.textContent = "Live sync paused";
+      if (ui.message) {
+        ui.message.innerHTML = '<span class="bad">Live sync paused. Reconnecting...</span>';
+      }
+      if (!roundSyncBusy) {
+        syncRiskPauseState().catch(() => {});
+      }
+    } else {
+      ui.centerWait.style.display = "none";
+      // Keep local flight motion smooth between live sync updates.
+      state.elapsed += dt;
+      const capClamp = Number.isFinite(Number(state.capTarget)) && Number(state.capTarget) > 1
+        ? Number(state.capTarget)
+        : Number.POSITIVE_INFINITY;
+      const projectedMultiplier = Math.min(Math.exp(GROWTH_RATE * state.elapsed), capClamp);
+      const authoritativeBase = Math.max(1, Number(state.serverMultiplier) || 1);
+      const elapsedSinceSyncMs = Math.max(0, Date.now() - Number(lastRoundSyncAt || 0));
+      const serverProjectedMultiplier = authoritativeBase > 1
+        ? Math.min(
+          capClamp,
+          authoritativeBase * Math.exp(GROWTH_RATE * (elapsedSinceSyncMs / 1000))
+        )
+        : projectedMultiplier;
+      state.multiplier = Math.min(Math.max(projectedMultiplier, serverProjectedMultiplier), capClamp);
+      state.points.push({ x: state.elapsed, y: state.multiplier });
+
+      if (CASHOUT_ENABLED) {
+        const manualOverrideGraceMs = 1800;
+        state.bets.forEach((bet, slot) => {
+          if (!bet.placed || bet.cashedOut || !bet.autoEnabled) return;
+          if ((Date.now() - Number(bet.manualCashoutRequestedAt || 0)) <= manualOverrideGraceMs) return;
+          if (bet.autoAt <= state.multiplier) {
+            cashOut(slot, bet.autoAt, "auto").catch(() => {});
+          }
+        });
+      }
     }
 
     flushFakeFeed(Math.max(4, Math.floor(state.fake.roundPlayers / 110)));
-
-    if (state.multiplier >= state.crashAt) {
-      state.multiplier = state.crashAt;
-      state.points.push({ x: state.elapsed, y: state.multiplier });
-      crashRound({ scheduleNext: false });
-    }
   }
 
   if (state.status === "crashed") {
     ui.centerWait.style.display = "none";
   }
 
+  // Keep multiplier text moving every frame (not only the slower full UI interval).
+  renderLiveMultiplier();
   drawFlight(dt);
-  if (ts - lastUiUpdateAt >= UI_UPDATE_INTERVAL_MS) {
+  if (ts - lastUiUpdateAt >= uiIntervalMs) {
     updateUi(dt);
     lastUiUpdateAt = ts;
   }
@@ -5597,6 +8520,9 @@ ui.slots.forEach((slotUi, slot) => {
       return;
     }
     if (CASHOUT_ENABLED && !bet.cashedOut && state.status === "running" && bet.remaining > 0) {
+      // Manual cashout must always take priority over auto cashout timing.
+      bet.manualCashoutRequestedAt = Date.now();
+      bet.autoEnabled = false;
       await cashOut(slot, state.multiplier, "manual");
     }
   });
@@ -5629,6 +8555,20 @@ ui.slots.forEach((slotUi, slot) => {
     if (Number.isFinite(at) && at >= 1.01) state.bets[slot].autoAt = at;
     saveState();
   });
+  if (slotUi.sourceCash) {
+    slotUi.sourceCash.addEventListener("change", () => {
+      if (!slotUi.sourceCash.checked) return;
+      state.bets[slot].fundSource = "cash";
+      saveState();
+    });
+  }
+  if (slotUi.sourceBonus) {
+    slotUi.sourceBonus.addEventListener("change", () => {
+      if (!slotUi.sourceBonus.checked) return;
+      state.bets[slot].fundSource = "bonus";
+      saveState();
+    });
+  }
   slotUi.autoAt.disabled = !CASHOUT_ENABLED || !slotUi.autoEnabled.checked;
 });
 
@@ -5646,8 +8586,24 @@ document.querySelectorAll("[data-set]").forEach((btn) => {
 
 if (ui.depositBtn) ui.depositBtn.addEventListener("click", handleDeposit);
 if (ui.depositAmount) {
+  ui.depositAmount.addEventListener("input", () => {
+    if (ui.accountDepositAmount && ui.accountDepositAmount.value !== ui.depositAmount.value) {
+      ui.accountDepositAmount.value = ui.depositAmount.value;
+    }
+  });
   ui.depositAmount.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter") handleDeposit();
+  });
+}
+if (ui.accountDepositBtn) ui.accountDepositBtn.addEventListener("click", handleAccountPanelDeposit);
+if (ui.accountDepositAmount) {
+  ui.accountDepositAmount.addEventListener("input", () => {
+    if (ui.depositAmount && ui.depositAmount.value !== ui.accountDepositAmount.value) {
+      ui.depositAmount.value = ui.accountDepositAmount.value;
+    }
+  });
+  ui.accountDepositAmount.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") handleAccountPanelDeposit();
   });
 }
 if (ui.withdrawBtn) ui.withdrawBtn.addEventListener("click", handleWithdrawMpesa);
@@ -5693,11 +8649,27 @@ if (ui.accountsToggle) {
     setAccountsOpen(next);
   });
 }
+if (ui.streakToggle) {
+  ui.streakToggle.addEventListener("click", () => {
+    if (isAccountRestricted()) {
+      setStreakStatus("Streak center is unavailable while your account is under review.", "#ffd38f");
+      return;
+    }
+    const next = !document.body.classList.contains("streak-open");
+    setStreakOpen(next);
+  });
+}
 if (ui.accountsOverlay) {
   ui.accountsOverlay.addEventListener("click", () => setAccountsOpen(false));
 }
 if (ui.accountsBackBtn) {
   ui.accountsBackBtn.addEventListener("click", () => setAccountsOpen(false));
+}
+if (ui.streakOverlay) {
+  ui.streakOverlay.addEventListener("click", () => setStreakOpen(false));
+}
+if (ui.streakBackBtn) {
+  ui.streakBackBtn.addEventListener("click", () => setStreakOpen(false));
 }
 if (ui.notificationsToggle) {
   ui.notificationsToggle.addEventListener("click", () => {
@@ -5717,6 +8689,32 @@ if (ui.notificationsOverlay) {
 }
 if (ui.notificationsBackBtn) {
   ui.notificationsBackBtn.addEventListener("click", () => setNotificationsOpen(false));
+}
+document.addEventListener("pointerdown", handleOutsidePanelDismiss, { passive: true });
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") closeOpenPanels();
+});
+if (ui.streakClaimBtn) {
+  ui.streakClaimBtn.addEventListener("click", () => {
+    claimDailyReward();
+  });
+}
+if (ui.streakRedeemBtn) {
+  ui.streakRedeemBtn.addEventListener("click", async () => {
+    const val = String(ui.streakRedeemPoints?.value || "").trim();
+    if (ui.growthRedeemPoints) ui.growthRedeemPoints.value = val;
+    await redeemGrowthPoints();
+  });
+}
+if (ui.streakRedeemPoints) {
+  ui.streakRedeemPoints.addEventListener("keydown", async (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      const val = String(ui.streakRedeemPoints?.value || "").trim();
+      if (ui.growthRedeemPoints) ui.growthRedeemPoints.value = val;
+      await redeemGrowthPoints();
+    }
+  });
 }
 if (ui.notificationsRefreshBtn) {
   ui.notificationsRefreshBtn.addEventListener("click", async () => {
@@ -5756,6 +8754,34 @@ if (ui.notificationsList) {
 if (ui.notificationsMarkAllBtn) {
   ui.notificationsMarkAllBtn.addEventListener("click", () => {
     markAllNotificationsRead();
+  });
+}
+if (ui.nativeNotificationEnableBtn) {
+  ui.nativeNotificationEnableBtn.addEventListener("click", async () => {
+    ui.nativeNotificationEnableBtn.disabled = true;
+    setNativeNotificationStatus("Requesting notification permission...", "#9ad9ff");
+    try {
+      const plugin = await ensureNativeLocalNotificationsPermission({ request: true });
+      if (!plugin) {
+        writeNativeNotificationPromptState("declined");
+        setNativeNotificationStatus("Permission not granted yet. Enable notifications in app settings to receive reminders.", "#ffcc8a");
+      } else {
+        writeNativeNotificationPromptState("granted");
+        setNativeNotificationStatus("Notifications enabled. Scheduling reminders...", "#8df4ba");
+        await scheduleNativeRetentionReminders(true);
+        setNativeNotificationModalOpen(false);
+      }
+    } catch {
+      setNativeNotificationStatus("Could not enable notifications right now. Try again.", "#ffb3b3");
+    } finally {
+      ui.nativeNotificationEnableBtn.disabled = false;
+    }
+  });
+}
+if (ui.nativeNotificationLaterBtn) {
+  ui.nativeNotificationLaterBtn.addEventListener("click", () => {
+    writeNativeNotificationPromptState("later");
+    setNativeNotificationModalOpen(false);
   });
 }
 if (ui.openLoginBtn) {
@@ -5802,13 +8828,28 @@ if (ui.growthCopyCodeBtn) {
     handleCopyReferralCode();
   });
 }
+if (ui.walletReferralCopyCodeBtn) {
+  ui.walletReferralCopyCodeBtn.addEventListener("click", () => {
+    handleCopyReferralCode();
+  });
+}
 if (ui.growthCopyLinkBtn) {
   ui.growthCopyLinkBtn.addEventListener("click", () => {
     handleCopyReferralLink();
   });
 }
+if (ui.walletReferralCopyLinkBtn) {
+  ui.walletReferralCopyLinkBtn.addEventListener("click", () => {
+    handleCopyReferralLink();
+  });
+}
 if (ui.growthShareBtn) {
   ui.growthShareBtn.addEventListener("click", () => {
+    handleShareReferralNative();
+  });
+}
+if (ui.walletReferralShareBtn) {
+  ui.walletReferralShareBtn.addEventListener("click", () => {
     handleShareReferralNative();
   });
 }
@@ -5840,9 +8881,111 @@ if (ui.growthClaimBtn) {
     claimDailyReward();
   });
 }
+if (ui.growthPromoterClaimBtn) {
+  ui.growthPromoterClaimBtn.addEventListener("click", () => {
+    claimPromoterRewards();
+  });
+}
 if (ui.growthBonusClaimBtn) {
   ui.growthBonusClaimBtn.addEventListener("click", () => {
     openReferralClaimModal();
+  });
+}
+if (ui.changePasswordBtn) {
+  ui.changePasswordBtn.addEventListener("click", () => {
+    handleChangePassword();
+  });
+}
+if (ui.changePasswordConfirm) {
+  ui.changePasswordConfirm.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      handleChangePassword();
+    }
+  });
+}
+if (ui.recoveryFileCloseBtn) {
+  ui.recoveryFileCloseBtn.addEventListener("click", () => {
+    if (!canCloseRecoveryFileModal()) {
+      syncRecoveryFileConfirmUi();
+      return;
+    }
+    setRecoveryFileModalOpen(false);
+    if (pendingWelcomeAfterRecovery && isAuthenticated()) {
+      pendingWelcomeAfterRecovery = false;
+      setWelcomeOffersModalOpen(true);
+    } else {
+      flushPendingPromoterWelcome();
+    }
+  });
+}
+if (ui.recoveryFileConfirmCheck) {
+  ui.recoveryFileConfirmCheck.addEventListener("change", () => {
+    syncRecoveryFileConfirmUi();
+  });
+}
+if (ui.recoveryFileRedownloadBtn) {
+  ui.recoveryFileRedownloadBtn.addEventListener("click", () => {
+    redownloadRecoveryFileFromModal();
+  });
+}
+if (ui.recoveryFileModal) {
+  ui.recoveryFileModal.addEventListener("click", (ev) => {
+    if (ev.target === ui.recoveryFileModal) {
+      if (!canCloseRecoveryFileModal()) {
+        syncRecoveryFileConfirmUi();
+        return;
+      }
+      setRecoveryFileModalOpen(false);
+      if (pendingWelcomeAfterRecovery && isAuthenticated()) {
+        pendingWelcomeAfterRecovery = false;
+        setWelcomeOffersModalOpen(true);
+      } else {
+        flushPendingPromoterWelcome();
+      }
+    }
+  });
+}
+if (ui.welcomeOffersCloseBtn) {
+  ui.welcomeOffersCloseBtn.addEventListener("click", () => {
+    if (isWelcomeOffersLocked()) return;
+    setWelcomeOffersModalOpen(false);
+    maybeShowSupportBonusAfterWelcome();
+    flushPendingPromoterWelcome();
+  });
+}
+if (ui.welcomeOffersModal) {
+  ui.welcomeOffersModal.addEventListener("click", (ev) => {
+    if (ev.target === ui.welcomeOffersModal && !isWelcomeOffersLocked()) {
+      setWelcomeOffersModalOpen(false);
+      maybeShowSupportBonusAfterWelcome();
+      flushPendingPromoterWelcome();
+    }
+  });
+}
+if (ui.supportBonusCloseBtn) {
+  ui.supportBonusCloseBtn.addEventListener("click", () => {
+    setSupportBonusModalOpen(false);
+    flushPendingPromoterWelcome();
+  });
+}
+if (ui.supportBonusModal) {
+  ui.supportBonusModal.addEventListener("click", (ev) => {
+    if (ev.target === ui.supportBonusModal) {
+      setSupportBonusModalOpen(false);
+      flushPendingPromoterWelcome();
+    }
+  });
+}
+if (ui.promoterWelcomeCloseBtn) {
+  ui.promoterWelcomeCloseBtn.addEventListener("click", () => {
+    setPromoterWelcomeModalOpen(false);
+    setAccountsOpen(true);
+  });
+}
+if (ui.promoterWelcomeModal) {
+  ui.promoterWelcomeModal.addEventListener("click", (ev) => {
+    if (ev.target === ui.promoterWelcomeModal) setPromoterWelcomeModalOpen(false);
   });
 }
 if (ui.referralClaimCancel) {
@@ -5892,12 +9035,35 @@ if (ui.appUpdateLater) {
 }
 if (ui.appUpdateNow) {
   ui.appUpdateNow.addEventListener("click", () => {
+    if (appUpdateInfo?.forceUpdate) {
+      writePendingNativeUpdate({
+        versionCode: Number(appUpdateInfo?.versionCode || 0),
+        versionName: String(appUpdateInfo?.versionName || ""),
+        phase: "downloading",
+        startedAt: Date.now(),
+      });
+    }
     installNativeAppUpdateNow().catch(() => {});
   });
 }
 if (ui.appUpdateModal) {
   ui.appUpdateModal.addEventListener("click", (ev) => {
     if (ev.target === ui.appUpdateModal && !appUpdateInfo?.forceUpdate) setAppUpdateModalOpen(false);
+  });
+}
+if (ui.webUpdateDismiss) {
+  ui.webUpdateDismiss.addEventListener("click", () => {
+    setWebUpdateBanner(false);
+  });
+}
+if (ui.webUpdateReload) {
+  ui.webUpdateReload.addEventListener("click", () => {
+    if (swRegistrationRef?.waiting) {
+      setWebUpdateBanner(true, "Applying update...");
+      swRegistrationRef.waiting.postMessage({ type: "SKIP_WAITING" });
+      return;
+    }
+    window.location.reload();
   });
 }
 if (ui.growthRedeemBtn) {
@@ -5918,6 +9084,42 @@ if (ui.feedbackSendBtn) {
     handleFeedbackSubmit();
   });
 }
+if (ui.maintenanceSendBtn) {
+  ui.maintenanceSendBtn.addEventListener("click", () => {
+    handleMaintenanceSupportSubmit();
+  });
+}
+if (ui.maintenanceMessage) {
+  ui.maintenanceMessage.addEventListener("keydown", (ev) => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
+      ev.preventDefault();
+      handleMaintenanceSupportSubmit();
+    }
+  });
+}
+if (ui.feedbackScreenshot) {
+  ui.feedbackScreenshot.addEventListener("change", () => {
+    const file = ui.feedbackScreenshot?.files?.[0];
+    if (!file) {
+      clearFeedbackScreenshotSelection();
+      return;
+    }
+    const mime = String(file.type || "").toLowerCase();
+    if (!mime.startsWith("image/") && !mime.startsWith("video/")) {
+      clearFeedbackScreenshotSelection();
+      if (ui.feedbackStatus) ui.feedbackStatus.textContent = "Attachment must be an image or video file.";
+      return;
+    }
+    setFeedbackScreenshotPreview(file);
+    if (ui.feedbackStatus) ui.feedbackStatus.textContent = "Attachment added. You can now send feedback.";
+  });
+}
+if (ui.feedbackScreenshotClearBtn) {
+  ui.feedbackScreenshotClearBtn.addEventListener("click", () => {
+    clearFeedbackScreenshotSelection();
+    if (ui.feedbackStatus) ui.feedbackStatus.textContent = "Attachment removed.";
+  });
+}
 if (ui.installAppBtn) {
   ui.installAppBtn.addEventListener("click", () => {
     handleInstallAppClick();
@@ -5926,6 +9128,11 @@ if (ui.installAppBtn) {
 if (ui.feedbackRefreshBtn) {
   ui.feedbackRefreshBtn.addEventListener("click", () => {
     fetchMySupportRequests({ silent: false });
+  });
+}
+if (ui.withdrawalsRefreshBtn) {
+  ui.withdrawalsRefreshBtn.addEventListener("click", () => {
+    loadWithdrawalsHistory().catch(() => {});
   });
 }
 if (ui.feedbackClearBtn) {
@@ -5965,6 +9172,7 @@ ui.verifyBtn.addEventListener("click", verifyPreviousRound);
 
 window.addEventListener("resize", () => {
   resizeCanvas();
+  syncWalletPanelPlacement();
   if (!isMobileViewport()) {
     setMobileBalanceOpen(false);
     setAccountsOpen(false);
@@ -5976,6 +9184,34 @@ window.addEventListener("keydown", (ev) => {
   if (ev.key !== "Escape") return;
   if (document.body.classList.contains("app-update-open")) {
     if (!appUpdateInfo?.forceUpdate) setAppUpdateModalOpen(false);
+    return;
+  }
+  if (document.body.classList.contains("welcome-offers-open")) {
+    if (!isWelcomeOffersLocked()) {
+      setWelcomeOffersModalOpen(false);
+      maybeShowSupportBonusAfterWelcome();
+    }
+    return;
+  }
+  if (document.body.classList.contains("support-bonus-open")) {
+    setSupportBonusModalOpen(false);
+    flushPendingPromoterWelcome();
+    return;
+  }
+  if (document.body.classList.contains("promoter-welcome-open")) {
+    setPromoterWelcomeModalOpen(false);
+    return;
+  }
+  if (document.body.classList.contains("recovery-file-open")) {
+    if (!canCloseRecoveryFileModal()) {
+      syncRecoveryFileConfirmUi();
+      return;
+    }
+    setRecoveryFileModalOpen(false);
+    if (pendingWelcomeAfterRecovery && isAuthenticated()) {
+      pendingWelcomeAfterRecovery = false;
+      setWelcomeOffersModalOpen(true);
+    }
     return;
   }
   if (document.body.classList.contains("crash-history-open")) {
@@ -5991,14 +9227,22 @@ window.addEventListener("keydown", (ev) => {
     closeWithdrawModal({ confirmed: isConfirm ? false : undefined });
     return;
   }
-  document.body.classList.remove("login-open");
+  if (isAuthenticated()) {
+    document.body.classList.remove("login-open");
+  } else {
+    document.body.classList.add("login-open");
+    if (ui.loginPhone) ui.loginPhone.focus();
+  }
   setAccountsOpen(false);
   setMobileBalanceOpen(false);
   setNotificationsOpen(false);
 });
 window.addEventListener("beforeunload", () => {
+  saveState({ immediate: true });
+  clearWelcomeOffersCountdown();
   if (rafId) cancelAnimationFrame(rafId);
   if (riskSyncTimer) clearTimeout(riskSyncTimer);
+  clearDepositStatusPoll();
   if (appUpdateCheckTimer) clearInterval(appUpdateCheckTimer);
   stopAudioLoops();
   if (appUpdateDownloadedBlobUrl) {
@@ -6010,22 +9254,12 @@ window.addEventListener("beforeinstallprompt", (ev) => {
   ev.preventDefault();
   deferredInstallPrompt = ev;
   refreshInstallButtonState();
-  updateInstallCta("Install is ready. Tap 'Install Android App'.", "#8df4ba");
+  updateInstallCta("Update ready. Download latest APK for the best performance.", "#8df4ba");
 });
 window.addEventListener("appinstalled", () => {
   deferredInstallPrompt = null;
   refreshInstallButtonState();
   updateInstallCta("App installed successfully.", "#8df4ba");
-});
-window.addEventListener("error", () => {
-  if (ui.message) {
-    ui.message.innerHTML = "<span class=\"bad\">Temporary issue detected. Reconnecting...</span>";
-  }
-});
-window.addEventListener("unhandledrejection", () => {
-  if (ui.message) {
-    ui.message.innerHTML = "<span class=\"bad\">Connection issue detected. Please retry.</span>";
-  }
 });
 window.addEventListener("online", () => {
   updateConnectivityState();
@@ -6051,37 +9285,104 @@ if (ui.loginForm) {
     const rawPhone = String(ui.loginPhone?.value || "").trim();
     const password = String(ui.loginPassword?.value || "").trim();
     const normalizedPhone = normalizeMpesaPhone(rawPhone);
+    const creating = authMode === "create";
+    const resetting = authMode === "reset";
+
     if (!normalizedPhone) {
       setLoginStatus("Enter a valid phone number (07... or 2547...).", "#ffb3b3");
       if (ui.loginPhone) ui.loginPhone.focus();
       return;
     }
-    if (password.length < 4) {
-      setLoginStatus("Password must be at least 4 characters.", "#ffb3b3");
+    if (!password) {
+      setLoginStatus("Password is required.", "#ffb3b3");
       if (ui.loginPassword) ui.loginPassword.focus();
       return;
     }
-
+    if ((creating || resetting) && password.length < USER_PASSWORD_MIN_LEN) {
+      setLoginStatus(`Password must be at least ${USER_PASSWORD_MIN_LEN} characters.`, "#ffb3b3");
+      if (ui.loginPassword) ui.loginPassword.focus();
+      return;
+    }
+    if (creating || resetting) {
+      const confirmPassword = String(ui.loginConfirmPassword?.value || "").trim();
+      if (confirmPassword !== password) {
+        setLoginStatus("Passwords do not match.", "#ffb3b3");
+        if (ui.loginConfirmPassword) ui.loginConfirmPassword.focus();
+        return;
+      }
+    }
+    clearLoginLockCountdown();
     if (ui.loginBtn) ui.loginBtn.disabled = true;
-    setLoginStatus(authMode === "create" ? "Creating account..." : "Signing in...", "#9ad9ff");
+    setLoginStatus(
+      creating
+        ? "Creating account..."
+        : resetting
+          ? "Resetting password..."
+          : "Signing in...",
+      "#9ad9ff"
+    );
 
+    let accountCreatedNow = false;
+    let keepLoginButtonDisabled = false;
     try {
-      if (authMode === "create") {
-        const confirmPassword = String(ui.loginConfirmPassword?.value || "").trim();
-        if (confirmPassword !== password) {
-          setLoginStatus("Passwords do not match.", "#ffb3b3");
-          if (ui.loginConfirmPassword) ui.loginConfirmPassword.focus();
-          return;
-        }
+      if (creating) {
         const referralCode = String(ui.loginReferralCode?.value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-        await apiJson("/api/auth/signup", {
+        const promoCode = String(ui.loginPromoCode?.value || "").trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 24);
+        const signupResult = await apiJson("/api/auth/signup", {
           method: "POST",
           body: {
             phone: normalizedPhone,
             password,
             referralCode: referralCode || undefined,
+            promoCode: promoCode || undefined,
           },
         });
+        accountCreatedNow = true;
+        const recoveryPin = String(signupResult?.recovery?.pin || "").replace(/\D/g, "");
+        pendingRecoveryBackupPhone = normalizedPhone;
+        pendingRecoveryBackupPin = recoveryPin;
+        const downloaded = downloadRecoveryPinBackup(normalizedPhone, recoveryPin);
+        lastRecoveryBackupDownloaded = downloaded;
+        pendingWelcomeAfterRecovery = true;
+        pendingSupportBonusAfterWelcome = true;
+        setRecoveryFileModalOpen(true, normalizedPhone, downloaded);
+        if (!downloaded) {
+          setLoginStatus("Account created. Recovery backup did not auto-download. Save it now.", "#ffb3b3");
+        } else {
+          setLoginStatus("Account created. Recovery backup downloaded. Keep it safe.", "#8df4ba");
+        }
+      } else if (resetting) {
+        const otpCode = String(ui.loginRecoveryPin?.value || "").replace(/\D/g, "");
+        if (!otpCode) {
+          await apiJson("/api/auth/password-reset", {
+            method: "POST",
+            body: {
+              phone: normalizedPhone,
+            },
+          });
+          setLoginStatus("OTP sent. Enter the 6-digit code and submit again.", "#8df4ba");
+          if (ui.loginRecoveryPin) ui.loginRecoveryPin.focus();
+          return;
+        }
+        if (!/^\d{6}$/.test(otpCode)) {
+          setLoginStatus("Enter the 6-digit OTP code.", "#ffb3b3");
+          if (ui.loginRecoveryPin) ui.loginRecoveryPin.focus();
+          return;
+        }
+        await apiJson("/api/auth/password-reset/confirm", {
+          method: "POST",
+          body: {
+            phone: normalizedPhone,
+            password,
+            otp: otpCode,
+          },
+        });
+        setAuthMode("login");
+        if (ui.loginPassword) ui.loginPassword.value = "";
+        if (ui.loginConfirmPassword) ui.loginConfirmPassword.value = "";
+        if (ui.loginRecoveryPin) ui.loginRecoveryPin.value = "";
+        setLoginStatus("Password reset complete. Login with your new password.", "#8df4ba");
+        return;
       } else {
         await apiJson("/api/auth/login", {
           method: "POST",
@@ -6101,20 +9402,38 @@ if (ui.loginForm) {
       await applyAuthMeSession(me, {
         greeting: me?.blocked ? "" : `Welcome, ${me.user.phone}.`,
       });
+      if (accountCreatedNow && !pendingWelcomeAfterRecovery) {
+        pendingSupportBonusAfterWelcome = true;
+        setWelcomeOffersModalOpen(true);
+      }
     } catch (err) {
-      if (ui.loginBtn) ui.loginBtn.disabled = false;
-      setLoginStatus(err.message || "Authentication failed.", "#ffb3b3");
+      const payload = err?.payload && typeof err.payload === "object" ? err.payload : null;
+      const retryAfterSecRaw = Number(payload?.retryAfterSec || 0);
+      const retryAfterSec = Number.isFinite(retryAfterSecRaw) ? Math.max(0, Math.ceil(retryAfterSecRaw)) : 0;
+      const attemptsRemainingRaw = Number(payload?.attemptsRemaining);
+      const maxAttemptsRaw = Number(payload?.maxAttempts || 0);
+      const attemptsRemaining = Number.isFinite(attemptsRemainingRaw)
+        ? Math.max(0, Math.floor(attemptsRemainingRaw))
+        : null;
+      const maxAttempts = Number.isFinite(maxAttemptsRaw) && maxAttemptsRaw > 0
+        ? Math.floor(maxAttemptsRaw)
+        : null;
+      const locked = Boolean(payload?.locked) || retryAfterSec > 0 || Number(err?.status) === 429;
+      if (locked && retryAfterSec > 0) {
+        const lockPrefix = maxAttempts
+          ? `Too many attempts (${maxAttempts}).`
+          : "Too many attempts.";
+        keepLoginButtonDisabled = true;
+        startLoginLockCountdown(retryAfterSec, lockPrefix);
+      } else if (attemptsRemaining !== null && maxAttempts !== null) {
+        const noun = attemptsRemaining === 1 ? "trial" : "trials";
+        setLoginStatus(`Invalid phone or password. ${attemptsRemaining} ${noun} left.`, "#ffb3b3");
+      } else {
+        setLoginStatus(err.message || "Authentication failed.", "#ffb3b3");
+      }
+    } finally {
+      if (ui.loginBtn && !keepLoginButtonDisabled) ui.loginBtn.disabled = false;
     }
-  });
-}
-
-if (ui.continueGuestBtn) {
-  ui.continueGuestBtn.addEventListener("click", () => {
-    apiJson("/api/auth/logout", { method: "POST" }).catch(() => {});
-    document.body.classList.remove("login-open");
-    setAuthState(false);
-    setGameMode("demo", { silent: true });
-    startGameIfNeeded();
   });
 }
 
@@ -6122,10 +9441,28 @@ if (ui.authModeToggle) {
   ui.authModeToggle.addEventListener("click", () => {
     const nextMode = authMode === "login" ? "create" : "login";
     setAuthMode(nextMode);
-    setLoginStatus(nextMode === "create" ? "Create a new account using your phone number." : "Enter phone number and password to sign in.");
+    setLoginStatus(
+      nextMode === "create"
+        ? `Create a new account. Password must be at least ${USER_PASSWORD_MIN_LEN} characters.`
+        : "Enter phone number and password to sign in."
+    );
     if (ui.loginPassword) ui.loginPassword.value = "";
     if (ui.loginConfirmPassword) ui.loginConfirmPassword.value = "";
-    if (ui.loginReferralCode) ui.loginReferralCode.value = "";
+    if (ui.loginReferralCode && !(nextMode === "create" && getReferralCodeFromUrl())) ui.loginReferralCode.value = "";
+    if (ui.loginPromoCode) ui.loginPromoCode.value = "";
+  });
+}
+
+if (ui.forgotPasswordBtn) {
+  ui.forgotPasswordBtn.addEventListener("click", () => {
+    setAuthMode("reset");
+    setLoginStatus(
+      `Reset with phone + 6-digit OTP. Submit once to request the code, then submit again to finish the reset.`,
+      "#9ad9ff"
+    );
+    if (ui.loginPassword) ui.loginPassword.value = "";
+    if (ui.loginConfirmPassword) ui.loginConfirmPassword.value = "";
+    if (ui.loginPassword) ui.loginPassword.focus();
   });
 }
 
@@ -6134,22 +9471,25 @@ if (ui.logoutBtn) {
 }
 
 setAuthMode("login");
+setChangePasswordStatus("Use a strong password with 6 or more characters.");
 renderGrowthProfile();
 refreshInstallButtonState();
 setBootSplashVisible(true);
 setBootStatus("Loading secure session...");
 updateConnectivityState();
 refreshApkDownloadLink().catch(() => {});
+forceWebServiceWorkerReset().catch(() => {});
 registerPwaServiceWorker().then((ok) => {
   if (!ok) return;
   if (!deferredInstallPrompt) {
-    updateInstallCta("Android install supported. Use browser menu to install app.", "#9ad9ff");
+    updateInstallCta("Download APK for smoother performance and faster repeat visits.", "#9ad9ff");
   }
 });
 
 (async () => {
   const bootStart = Date.now();
   try {
+    await syncMaintenanceStatusPassive();
     setBootStatus("Checking account session...");
     const me = await apiJson("/api/auth/me");
     if (me.authenticated && me.user) {
@@ -6160,16 +9500,18 @@ registerPwaServiceWorker().then((ok) => {
       return;
     }
   } catch {
-    // Fallback to guest mode below.
+    // Fallback to login prompt below.
   } finally {
     if (!gameStarted) {
-      state.currentUser = "Guest";
+      state.currentUser = null;
       state.growth = null;
       setAuthState(false);
-      setLoginStatus("Guest mode active. Login for Real wallet access.");
-      document.body.classList.remove("login-open");
+      setAuthMode("login");
+      setLoginStatus("Login required to continue.", "#9ad9ff");
+      document.body.classList.add("login-open");
+    }
+    if (!gameStarted) {
       startGameIfNeeded();
-      setGameMode("demo", { silent: true });
     }
     const minBootMs = 650;
     const remaining = Math.max(0, minBootMs - (Date.now() - bootStart));

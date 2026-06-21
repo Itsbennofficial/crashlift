@@ -1,10 +1,10 @@
-# Replace DOMAIN with your chosen domain/subdomain, e.g. aviator-game.duckdns.org
+# Replace DOMAIN with your chosen domain/subdomain, e.g. crashlift.example.com
 DOMAIN {
   encode zstd gzip
 
   @admin_host host admin.DOMAIN
   handle @admin_host {
-    @allowed_ip remote_ip 154.159.252.178
+    @allowed_ip remote_ip YOUR_PUBLIC_ADMIN_IP
     handle @allowed_ip {
       reverse_proxy 127.0.0.1:8081
     }
